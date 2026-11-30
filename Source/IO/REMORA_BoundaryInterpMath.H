@@ -4,8 +4,9 @@
 /**
  * \file REMORA_BoundaryInterpMath.H
  *
- * Index arithmetic for interpolating boundary data along a boundary strip onto a refined level
- * (NCTimeSeriesBoundary::interp_fab), for data that is cell-centered or nodal along the strip.
+ * Arithmetic for placing boundary data on a refined level: interpolation along a boundary strip
+ * (NCTimeSeriesBoundary::interp_fab), for data that is cell-centered or nodal along the strip,
+ * and the placement of clamped values across the boundary (REMORA::fill_from_bdyfiles).
  * Nothing here depends on REMORA_USE_NETCDF, so Tests/Unit can check it directly.
  */
 
@@ -54,6 +55,23 @@ nodal_weight (int f, int r, int& c, amrex::Real& w)
 {
     c = (f >= 0) ? f / r : -((-f + r - 1) / r);
     w = static_cast<amrex::Real>(f - c*r) * (amrex::Real(1.0) / static_cast<amrex::Real>(r));
+}
+
+/**
+ * Weight of the first interior cell when a clamped boundary value, which lies at the center of
+ * the level-0 ghost cell, is placed at the center of a ghost cell refined by r across the
+ * boundary. Measured from the boundary face in level-0 cell widths, the boundary value lies at
+ * -1/2, the fine ghost-cell center at -1/(2r) and the first fine interior center at +1/(2r).
+ * Linear interpolation between the boundary value and the interior gives the ghost value
+ * (1-w)*boundary + w*interior; w is zero for r = 1.
+ *
+ * @param[in   ] r  refinement ratio across the boundary, relative to level 0
+ */
+AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+amrex::Real
+clamped_ghost_interior_weight (int r)
+{
+    return static_cast<amrex::Real>(r - 1) / static_cast<amrex::Real>(r + 1);
 }
 
 } // namespace boundary_interp

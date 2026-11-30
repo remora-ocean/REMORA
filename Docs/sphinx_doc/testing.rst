@@ -194,8 +194,9 @@ rather than assumed.
 - ``REMORA_BoundaryInterp_test.cpp`` (ctest ``BoundaryInterp``) tests how NetCDF boundary data is
   interpolated along a boundary onto a refined level, in ``REMORA_BoundaryInterpMath.H``. For
   refinement ratios 1 to 4, every fine cell center (the strip's end cells included) and every fine
-  node must reproduce a linear profile exactly, using only coarse points inside the strip. It needs
-  no NetCDF, so it runs in every build.
+  node must reproduce a linear profile exactly, using only coarse points inside the strip. So must
+  a clamped value placed across the boundary at a fine ghost-cell center. It needs no NetCDF, so it
+  runs in every build.
 - ``REMORA_StaggeredBilinear_test.cpp`` (ctest ``StaggeredBilinear``) tests the bilinear value used to
   interpolate grid coordinates onto a refined level, in ``REMORA_StaggeredBilinear.H``: a bilinear field
   is reproduced exactly, extrapolation included, and a longitude or angle crossing a branch cut (the date

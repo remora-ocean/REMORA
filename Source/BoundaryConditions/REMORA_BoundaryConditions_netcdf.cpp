@@ -1,4 +1,5 @@
 #include "REMORA.H"
+#include "REMORA_BoundaryInterpMath.H"
 
 using namespace amrex;
 
@@ -34,6 +35,21 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
 
     const auto& dom_lo = amrex::lbound(domain);
     const auto& dom_hi = amrex::ubound(domain);
+
+    // A clamped boundary value lies at the center of the level-0 ghost cell. On a refined
+    // level, data that is cell-centered across the boundary is placed at the fine ghost-cell
+    // center by interpolating between that value and the first interior cell, with weight
+    // wx or wy on the interior. Nodal data sits on the face at every level and is copied.
+    int rx = 1;
+    int ry = 1;
+    for (int k = 0; k < lev; ++k) {
+        rx *= ref_ratio[k][0];
+        ry *= ref_ratio[k][1];
+    }
+    const Real wx = (mf_index_type[0] == 0) ? boundary_interp::clamped_ghost_interior_weight(rx)
+                                            : Real(0.0);
+    const Real wy = (mf_index_type[1] == 0) ? boundary_interp::clamped_ghost_interior_weight(ry)
+                                            : Real(0.0);
 
     int ncomp;
 
@@ -196,7 +212,11 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
                 {
                     Real bry_val = bdatxlo(ubound(xlo).x,j,k,0);
                     if (bcr.lo(0) == REMORABCType::clamped) {
-                        dest_arr(i,j,k,icomp+icomp_to_fill) = bry_val * mask_arr(i,j,0);
+                        // Land in the first interior cell leaves the boundary value as it is
+                        const Real w = (mask_arr(i+1,j,0) == Real(0.0)) ? Real(0.0) : wx;
+                        const Real val = (w == Real(0.0)) ? bry_val
+                            : (Real(1.0) - w) * bry_val + w * dest_arr(i+1,j,k,icomp+icomp_to_fill);
+                        dest_arr(i,j,k,icomp+icomp_to_fill) = val * mask_arr(i,j,0);
                     } else if (bcr.lo(0) == REMORABCType::flather) {
                         Real bry_val_zeta = bdatxlo_zeta(ubound(xlo).x-1,j,k,0);
                         Real cff = one / (Real(0.5) * (h_arr(dom_lo.x-1,j,0) + zeta_arr(dom_lo.x-1,j,0,icomp_calc)
@@ -255,7 +275,11 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
                 {
                     Real bry_val = bdatxhi(lbound(xhi).x,j,k,0);
                     if (bcr.hi(0) == REMORABCType::clamped) {
-                        dest_arr(i,j,k,icomp+icomp_to_fill) = bry_val * mask_arr(i,j,0);
+                        // Land in the first interior cell leaves the boundary value as it is
+                        const Real w = (mask_arr(i-1,j,0) == Real(0.0)) ? Real(0.0) : wx;
+                        const Real val = (w == Real(0.0)) ? bry_val
+                            : (Real(1.0) - w) * bry_val + w * dest_arr(i-1,j,k,icomp+icomp_to_fill);
+                        dest_arr(i,j,k,icomp+icomp_to_fill) = val * mask_arr(i,j,0);
                     } else if (bcr.hi(0) == REMORABCType::flather) {
                         Real bry_val_zeta = bdatxhi_zeta(lbound(xhi).x,j,k,0);
                         Real cff = one / (Real(0.5) * (h_arr(dom_hi.x-1,j,0) + zeta_arr(dom_hi.x-1,j,0,icomp_calc)
@@ -315,7 +339,11 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
                 {
                     Real bry_val = bdatylo(i,ubound(ylo).y,k,0);
                     if (bcr.lo(1) == REMORABCType::clamped) {
-                        dest_arr(i,j,k,icomp+icomp_to_fill) = bry_val * mask_arr(i,j,0);
+                        // Land in the first interior cell leaves the boundary value as it is
+                        const Real w = (mask_arr(i,j+1,0) == Real(0.0)) ? Real(0.0) : wy;
+                        const Real val = (w == Real(0.0)) ? bry_val
+                            : (Real(1.0) - w) * bry_val + w * dest_arr(i,j+1,k,icomp+icomp_to_fill);
+                        dest_arr(i,j,k,icomp+icomp_to_fill) = val * mask_arr(i,j,0);
                     } else if (bcr.lo(1) == REMORABCType::flather) {
                         Real bry_val_zeta = bdatylo_zeta(i,ubound(ylo).y-1,k,0);
                         Real cff = one / (Real(0.5) * (h_arr(i,dom_lo.y-1,0) + zeta_arr(i,dom_lo.y-1,0,icomp_calc)
@@ -375,7 +403,11 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
                 {
                     Real bry_val = bdatyhi(i,lbound(yhi).y,k,0);
                     if (bcr.hi(1) == REMORABCType::clamped) {
-                        dest_arr(i,j,k,icomp+icomp_to_fill) = bry_val * mask_arr(i,j,0);
+                        // Land in the first interior cell leaves the boundary value as it is
+                        const Real w = (mask_arr(i,j-1,0) == Real(0.0)) ? Real(0.0) : wy;
+                        const Real val = (w == Real(0.0)) ? bry_val
+                            : (Real(1.0) - w) * bry_val + w * dest_arr(i,j-1,k,icomp+icomp_to_fill);
+                        dest_arr(i,j,k,icomp+icomp_to_fill) = val * mask_arr(i,j,0);
                     } else if (bcr.hi(1) == REMORABCType::flather) {
                         Real bry_val_zeta = bdatyhi_zeta(i,lbound(yhi).y,k,0);
                         Real cff = one / (Real(0.5) * (h_arr(i,dom_hi.y-1,0) + zeta_arr(i,dom_hi.y-1,0,icomp_calc)

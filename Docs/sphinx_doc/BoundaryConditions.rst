@@ -406,6 +406,15 @@ Flather relaxes the normal barotropic velocity toward the boundary file's elevat
 side whose normal ``ubar`` or ``vbar`` is ``flather`` must also give ``zeta`` a condition that reads the
 file there (``clamped``, ``chapman`` or ``orlanski_rad_nudg``). The run stops at setup otherwise.
 
+A ``clamped`` value from the boundary file is taken to lie at the center of the level-0 ghost cell,
+as in ROMS. On a refined level, a ghost cell that is cell-centered across the boundary (tracers,
+``zeta`` and the tangential velocities) is narrower, so its center lies closer to the boundary face.
+Its value is interpolated linearly between the file value and the first interior cell: with a
+refinement ratio :math:`r` across the boundary relative to level 0, the interior gets weight
+:math:`(r-1)/(r+1)`, a third at :math:`r = 2`. Next to a land cell the file value is used unchanged.
+Normal velocities lie on the boundary face at every level and take the file value. Flather's
+elevation is a face value and is also used unchanged.
+
 Here ``ext_dir``, ``foextrap``, and ``reflect_even`` refer to AMReX keywords.   The ``ext_dir`` type
 refers to an "external Dirichlet" boundary, which means the values must be specified by the user, unless
 marked as *set to 0* in the table above.
