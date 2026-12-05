@@ -521,11 +521,11 @@ Notes
    **remora.dt_ref_ratio** times per parent step. Subcycling is **experimental**: multi-level
    answers are not yet production quality, and a refined run should be checked against a
    single-level one before being relied on. Setting it to 0 selects the lockstep driver,
-   which advances every level once per step through one shared barotropic loop. Because that
-   loop cannot hand a finer level the parent's completed mass flux, it cannot impose that flux
-   at a coarse-fine interface and conserves volume less well: drift of 2.0e-6 against 2.9e-08 on
-   DogboneAnalytic. It is kept for comparison with non-subcycled answers and is expected to be
-   deprecated.
+   which advances every level once per step, with the level-0 time step, through one shared
+   barotropic loop. Because that loop cannot hand a finer level the parent's completed mass
+   flux, it cannot impose that flux at a coarse-fine interface and conserves volume less well:
+   drift of 2.0e-6 against 2.9e-08 on DogboneAnalytic. It is kept for comparison with
+   non-subcycled answers and is expected to be deprecated.
 
 -  **amr.do_substep** is a deprecated alias for the above (amrex owns that namespace); it still
    works but prints a deprecation warning. Setting both is an error.
@@ -1053,6 +1053,19 @@ Examples of Usage
 -  | **remora.fixed_dt** = 1.e-4
    | sets the level-0 time step to be 1.e-4 for the entire simulation,
      ignoring the other timestep controls.
+   | A fixed time step is not limited by the gravity wave limit above. Instead REMORA warns
+     when the fast step on some level is likely unstable: when its barotropic Courant number
+     ``sqrt(g*h) * dtfast * sqrt(pm**2 + pn**2)`` exceeds 1.7. That value was measured, not
+     derived: the three-level Advection case under the lockstep driver is stable at 1.74 on its
+     finest level and fails at 2.17. It is well above **remora.cfl**, which the estimate
+     applies, so a fixed step between the two runs without a warning. The warning names the
+     level and the Courant number, and the **remora.ndtfast** or **remora.fixed_dt** that
+     would bring it to 1.7 or below. Each level is checked when it first appears and whenever
+     a regrid changes its grids, with the time step it actually takes: the lockstep driver
+     (**remora.do_substep** = 0) and **remora.dt_ref_ratio** = 1 give every refined level the
+     level-0 time step, so there the finest level, whose cells are smallest, sets the limit.
+     Past it the barotropic solution can grow from roundoff until the run fails, which in a
+     quiescent or uniform case can take several steps.
 
 Restart Capability
 ==================
