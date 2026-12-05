@@ -872,20 +872,13 @@ REMORA::set_bathymetry (int lev)
  */
 void
 REMORA::set_bathymetry_averaged_down (int lev) {
-    // The full-domain array holds this level's own bathymetry everywhere, grow cells included,
-    // so a refined level's ghost ring takes the file's h rather than an interpolant of the
-    // coarse level's. Only the ghosts beyond the file's halo need extrapolating. That is done
-    // on a copy of the full-domain array first: a patch on a periodic seam has no periodic
-    // image of its ghost cells on its own level, so they have to arrive with the copy. The
-    // copy keeps the full-domain array itself as the hires initialization reads it.
-    const MultiFab& full = *vec_h_full_domain[lev];
-    MultiFab h_full(full.boxArray(), full.DistributionMap(), 1, full.nGrowVect());
-    MultiFab::Copy(h_full, full, 0, 0, 1, full.nGrowVect());
-    extrapolate_metric_to_physical_boundaries(h_full, geom[lev]);
-    ParallelCopy(*vec_h[lev].get(), h_full, 0, 0, 1, h_full.nGrowVect(), vec_h[lev]->nGrowVect());
-    ParallelCopy(*vec_h[lev].get(), h_full, 0, 1, 1, h_full.nGrowVect(), vec_h[lev]->nGrowVect());
+    // The full-domain array holds this level's own bathymetry in every grow cell, already
+    // extended past the physical edges and filled across the periodic ones, so a refined
+    // level's ghost cells take that rather than an interpolant of the coarse level's, and a
+    // patch on a periodic seam gets ghost cells it could not fill from its own level.
+    ParallelCopy(*vec_h[lev].get(), *vec_h_full_domain[lev].get(), 0, 0, 1,vec_h_full_domain[lev]->nGrowVect(),vec_h[lev]->nGrowVect());
+    ParallelCopy(*vec_h[lev].get(), *vec_h_full_domain[lev].get(), 0, 1, 1,vec_h_full_domain[lev]->nGrowVect(),vec_h[lev]->nGrowVect());
     vec_h[lev]->FillBoundary(geom[lev].periodicity());
-    vec_h[lev]->EnforcePeriodicity(geom[lev].periodicity());
     extrapolate_metric_to_physical_boundaries(*vec_h[lev], geom[lev]);
 }
 
@@ -906,7 +899,6 @@ REMORA::set_grid_vars_averaged_down (int lev) {
             vec_pn_full_domain[lev]->nGrowVect(),vec_pn[lev]->nGrowVect());
     for (MultiFab* mf : {vec_pm[lev].get(), vec_pn[lev].get()}) {
         mf->FillBoundary(geom[lev].periodicity());
-        mf->EnforcePeriodicity(geom[lev].periodicity());
         extrapolate_metric_to_physical_boundaries(*mf, geom[lev]);
     }
 
@@ -2225,6 +2217,11 @@ REMORA::init_only (int lev, Real time)
             init_grid_vars_full_domain_from_netcdf();
             amrex::Print() << "Done reading in high resolution bathymetry and grid data" << std::endl;
 #endif
+        }
+        // Copied outward past the physical edges like a metric, and filled across the periodic
+        // ones, before any level copies its ghost cells from it
+        for (int l = 0; l <= hires_grid_level; ++l) {
+            extrapolate_metric_to_physical_boundaries(*vec_h_full_domain[l], geom[l]);
         }
     }
 
