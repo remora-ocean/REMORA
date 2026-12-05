@@ -890,7 +890,7 @@ remora.init_l1ad_T = false
 # type=Vector<int>; method=queryarr
 remora.is_periodic = 1 1 0
 
-# Fraction of the surface shortwave reaching depth d is jerlov_r1*exp(-d/jerlov_mu1) + (1-jerlov_r1)*exp(-d/jerlov_mu2), with the coefficients of ROMS lmd_swfrac
+# Jerlov water type of the absorption profile
 # type=string; method=queryAdd
 remora.jerlov_type = I
 
@@ -997,6 +997,10 @@ remora.nc_init_file_hires = <UNKNOWN_DEFAULT>
 # NetCDF file(s) for river sources
 # type=Vector<std::string>; method=queryarr
 remora.nc_river_file = "idRiv_riv_v0.2_classic64.nc"
+
+# fixed tidal harmonics file
+# type=string; method=queryAdd
+remora.nc_tide_file = <UNKNOWN_DEFAULT>
 
 # Number of barotropic (fast) steps taken per baroclinic (slow) step.
 # type=int; method=queryAdd
@@ -1273,6 +1277,10 @@ remora.theta_b = 0.0
 # Grid stretching
 # type=Real; method=queryAdd
 remora.theta_s = 5.0
+
+# boundary tidal forcing
+# type=string; method=queryAdd
+remora.tide_type = none
 
 # See set_2d_cf_bcs. Only has an effect when remora.do_substep = 1.
 # type=bool; method=queryAdd
