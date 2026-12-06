@@ -1030,18 +1030,22 @@ Examples of Usage
    | sets the level-0 time step to be 1.e-4 for the entire simulation,
      ignoring the other timestep controls.
    | A fixed time step is not limited by the gravity wave limit above. Instead REMORA warns
-     when the fast step on some level is likely unstable: when its barotropic Courant number
-     ``sqrt(g*h) * dtfast * sqrt(pm**2 + pn**2)`` exceeds 1.7. That value was measured, not
-     derived: the three-level Advection case under the lockstep driver is stable at 1.74 on its
-     finest level and fails at 2.17. It is well above **remora.cfl**, which the estimate
-     applies, so a fixed step between the two runs without a warning. The warning names the
-     level and the Courant number, and the **remora.ndtfast** or **remora.fixed_dt** that
-     would bring it to 1.7 or below. Each level is checked when it first appears and whenever
-     a regrid changes its grids, with the time step it actually takes: the lockstep driver
+     when the fast step on some level may be unstable: when its barotropic Courant number
+     ``sqrt(g*h) * dtfast * sqrt(pm**2 + pn**2)`` exceeds 1.4. That value was measured, not
+     derived, on the three-level Advection case under the lockstep driver: over 40 steps its
+     finest level survived at 1.08 and 1.45 and failed from 1.74 up. The limit is not sharp
+     (1.97 survived where 1.74 failed), so the warning starts below the lowest failure seen.
+     It is well above **remora.cfl**, which the estimate applies, so a fixed step between the
+     two runs without a warning. The warning names the level and the Courant number, and the
+     **remora.ndtfast** or **remora.fixed_dt** that would bring it to 1.4 or below. Each level
+     is checked with the time step it actually takes: the lockstep driver
      (**remora.do_substep** = 0) and **remora.dt_ref_ratio** = 1 give every refined level the
      level-0 time step, so there the finest level, whose cells are smallest, sets the limit.
-     Past it the barotropic solution can grow from roundoff until the run fails, which in a
-     quiescent or uniform case can take several steps.
+     The levels made at initialization are checked before the first step. A level that a
+     regrid adds, or whose grids it changes, is checked at the start of the next coarse step,
+     so it has already taken one step. Past the limit the barotropic solution can grow from
+     roundoff until the run fails, which in a quiescent or uniform case can take several
+     steps.
 
 Restart Capability
 ==================

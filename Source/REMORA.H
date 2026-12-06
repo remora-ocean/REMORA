@@ -441,7 +441,7 @@ public:
     /** \brief Largest sqrt(g*|h|) * sqrt(pm^2 + pn^2) over the wet cells of a level */
     amrex::Real max_gravity_wave_rate (int lev) const;
 
-    /** \brief Warn when remora.fixed_dt gives some level a likely unstable fast step */
+    /** \brief Warn when remora.fixed_dt gives some level a fast step that may be unstable */
     void warn_unstable_fixed_dt ();
 
     /** \brief Interface for advancing the data at one level by one "slow" timestep */
@@ -2042,7 +2042,7 @@ private:
     amrex::Vector<int> idle_threads_warned;
     //! Per level, the grids warn_unstable_fixed_dt last checked
     amrex::Vector<amrex::BoxArray> fixed_dt_checked_grids;
-    //! Per level, the Courant number warn_unstable_fixed_dt last warned about, or zero
+    //! Per level, the largest Courant number warn_unstable_fixed_dt has warned about, or zero
     amrex::Vector<amrex::Real> fixed_dt_warned_courant;
     /** \brief how many netcdf input files specified at each level */
     amrex::Vector<int> num_files_at_level;

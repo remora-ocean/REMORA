@@ -3,17 +3,44 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <string>
 
 using namespace amrex;
 
 namespace {
 /**
- * Barotropic Courant number sqrt(g h) * dtfast * sqrt(pm^2 + pn^2) above which the fast step
- * is likely unstable. Measured, not derived: the three-level Advection case under the lockstep
- * driver (Advection_3L_lockstep_plotint) is stable at 1.74 on its finest level and fails at
- * 2.17. remora.cfl, which the time step estimate applies, is far more conservative.
+ * Barotropic Courant number sqrt(g h) * dtfast * sqrt(pm^2 + pn^2) above which a fixed time
+ * step draws a warning. Measured, not derived, on the three-level Advection case under the
+ * lockstep driver (Advection_3L_lockstep_plotint with fewer fast steps): over 40 steps its
+ * finest level survived at 1.08 and 1.45 and failed from 1.74 up. The limit is not sharp, since
+ * 1.97 survived while 1.74 failed, so the warning starts below the lowest failure seen.
  */
-constexpr Real fast_step_courant_limit = Real(1.7);
+constexpr Real fast_step_courant_limit = Real(1.4);
+
+/**
+ * x with enough significant digits, three at least, that it reads as greater than limit
+ */
+std::string digits_above (Real x, Real limit)
+{
+    std::string str;
+    for (int prec = 3; prec <= 17; ++prec) {
+        std::ostringstream os;
+        os << std::setprecision(prec) << x;
+        str = os.str();
+        if (std::stod(str) > limit) { break; }
+    }
+    return str;
+}
+
+/**
+ * x rounded down to three significant digits, so that it does not exceed x as printed
+ */
+Real round_down_3_digits (Real x)
+{
+    if (x <= zero) { return x; }
+    const Real scale = std::pow(Real(10), std::floor(std::log10(x)) - Real(2));
+    return std::floor(x / scale) * scale;
+}
 }
 
 /**
@@ -114,13 +141,15 @@ REMORA::ComputeDt ()
 }
 
 /**
- * Warn when remora.fixed_dt gives some level a fast step that is likely unstable: one whose
+ * Warn when remora.fixed_dt gives some level a fast step that may be unstable: one whose
  * barotropic Courant number sqrt(g h) * dtfast * sqrt(pm^2 + pn^2) exceeds
  * fast_step_courant_limit. dtfast is dt_lev / ndtfast, where dt_lev is the step the level
  * takes: fixed_dt divided by the substep counts of the levels down to it, so under the lockstep
  * driver or remora.dt_ref_ratio = 1 every level takes the level-0 step. Each level is checked
- * once per layout, the first time ComputeDt sees it, so a level added or remade by a regrid is
- * checked before its next step, and warned about again only if its Courant number changed.
+ * once per layout, the first time ComputeDt sees it. The levels made at initialization are
+ * checked before the first step; a level that a regrid inside a coarse step adds or remakes
+ * takes that step first and is checked at the start of the next coarse step. A level is warned
+ * about again only when its Courant number exceeds the largest already reported for it.
  * Only prints: the time step is not changed.
  */
 void
@@ -144,26 +173,28 @@ REMORA::warn_unstable_fixed_dt ()
         const Real inv_bt = max_gravity_wave_rate(lev);
         if (inv_bt <= zero) { continue; }
 
-        // A level whose grids move every regrid would otherwise repeat the same warning
+        // A level whose grids move at every regrid would otherwise repeat its warning
         const Real courant = dt_lev / Real(ndtfast) * inv_bt;
-        if (courant <= fast_step_courant_limit || courant == fixed_dt_warned_courant[lev]) {
+        if (courant <= fast_step_courant_limit || courant <= fixed_dt_warned_courant[lev]) {
             continue;
         }
         fixed_dt_warned_courant[lev] = courant;
 
-        // Either change brings the level's Courant number to at most the limit. dt_lev /
-        // fixed_dt is the share of the level-0 step this level takes.
+        // Either change brings the level's Courant number to at most the limit; the fixed_dt is
+        // rounded down so that the value printed does too. dt_lev / fixed_dt is the share of
+        // the level-0 step this level takes.
         const int  ndtfast_needed = static_cast<int>(
             std::ceil(dt_lev * inv_bt / fast_step_courant_limit));
-        const Real fixed_dt_max   = fast_step_courant_limit * Real(ndtfast) / inv_bt
-                                  * (fixed_dt / dt_lev);
+        const Real fixed_dt_max   = round_down_3_digits(
+            fast_step_courant_limit * Real(ndtfast) / inv_bt * (fixed_dt / dt_lev));
         amrex::Print() << std::setprecision(3)
-                       << "WARNING: remora.fixed_dt is likely unstable: the fast step of "
+                       << "WARNING: remora.fixed_dt may be unstable: the fast step of "
                        << dt_lev / Real(ndtfast) << " s gives a barotropic Courant number of "
-                       << courant << " on level " << lev << ", above " << fast_step_courant_limit
-                       << ", past which the barotropic step tends to grow from roundoff until"
-                       << " the run fails. Set remora.ndtfast to at least " << ndtfast_needed
-                       << ", or remora.fixed_dt to at most " << fixed_dt_max << "." << std::endl;
+                       << digits_above(courant, fast_step_courant_limit) << " on level " << lev
+                       << ", above " << fast_step_courant_limit << ". Fast steps past this have"
+                       << " grown from roundoff until the run failed. Set remora.ndtfast to at"
+                       << " least " << ndtfast_needed << ", or remora.fixed_dt to at most "
+                       << fixed_dt_max << "." << std::endl;
     }
 }
 
