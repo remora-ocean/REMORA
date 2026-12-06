@@ -9,6 +9,7 @@
 #include <string>
 #include <ctime>
 #include <memory>
+#include <tuple>
 
 #include "AMReX_FArrayBox.H"
 #include "AMReX_IArrayBox.H"
@@ -495,6 +496,10 @@ struct NCLocalFab
 {
     amrex::Vector<amrex::FArrayBox> pieces;
 
+    //! The variable's _FillValue and missing_value attributes, where it has them
+    bool has_fill = false, has_missing = false;
+    double fill_value = 0.0, missing_value = 0.0;
+
     //! Copy on intersection from every piece into \p dst, which may be on the device
     void copy_to (amrex::FArrayBox& dst, int scomp = 0, int dcomp = 0, int ncomp = 1) const
     {
@@ -502,7 +507,95 @@ struct NCLocalFab
             dst.template copy<amrex::RunOn::Device>(p, scomp, dcomp, ncomp);
         }
     }
+
+    //! Cells of a field that held a missing value, over land and over water
+    struct Missing
+    {
+        amrex::Long land = 0, water = 0;
+        Missing& operator+= (const Missing& o) { land += o.land; water += o.water; return *this; }
+    };
+
+    /**
+     * \brief copy_to that sets a value the file marks as missing to zero, as ROMS does on
+     * reading a field: one equal to the variable's _FillValue or missing_value, or one
+     * that is not finite. Returns the number of such cells in \p count_box, split by the
+     * rho-point mask \p mskr; a u or v point is over water where the rho points on both
+     * sides of it are.
+     *
+     * @param[inout] dst        FAB to fill, cell-centered or staggered in x or y
+     * @param[in   ] count_box  cells to count, normally the valid box of the cell-centered
+     *                          MultiFab, so that each cell is counted once; a u or v point
+     *                          is counted with the cell on its high side
+     * @param[in   ] mskr       rho-point mask covering \p count_box and one cell around it
+     * @param[in   ] dcomp      component of \p dst to fill
+     */
+    Missing copy_to_zeroing_missing (amrex::FArrayBox& dst, const amrex::Box& count_box,
+                                     const amrex::FArrayBox& mskr, int dcomp = 0) const
+    {
+        const bool hf = has_fill, hm = has_missing;
+        const auto fv = static_cast<amrex::Real>(fill_value);
+        const auto mv = static_cast<amrex::Real>(missing_value);
+        Missing total;
+        for (const auto& p : pieces) {
+            const amrex::Box bx = p.box() & dst.box();
+            if (!bx.ok()) { continue; }
+            const int sx = bx.ixType().nodeCentered(0) ? 1 : 0;
+            const int sy = bx.ixType().nodeCentered(1) ? 1 : 0;
+            const amrex::Box cb = count_box;
+            amrex::Array4<const amrex::Real> const& src = p.const_array();
+            amrex::Array4<amrex::Real> const& out = dst.array(dcomp);
+            amrex::Array4<const amrex::Real> const& mask = mskr.const_array();
+
+            amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum> reduce_op;
+            amrex::ReduceData<amrex::Long, amrex::Long> reduce_data(reduce_op);
+            using ReduceTuple = typename decltype(reduce_data)::Type;
+            reduce_op.eval(bx, reduce_data,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) -> ReduceTuple
+            {
+                const amrex::Real v = src(i,j,k);
+                const bool missing = !amrex::Math::isfinite(v) || (hf && v == fv) || (hm && v == mv);
+                out(i,j,k) = missing ? amrex::Real(0.0) : v;
+                if (!missing || !cb.contains(i,j,k)) { return {0, 0}; }
+                const bool water = mask(i,j,0) * mask(i-sx,j-sy,0) > amrex::Real(0.0);
+                return {water ? 0 : 1, water ? 1 : 0};
+            });
+            const ReduceTuple r = reduce_data.value(reduce_op);
+            total.land  += amrex::get<0>(r);
+            total.water += amrex::get<1>(r);
+        }
+        return total;
+    }
 };
+
+/**
+ * \brief Report the missing values copy_to_zeroing_missing found in a field of an initial
+ * file: print how many land cells were set to zero, and abort if any cell over water held
+ * one, since no value would be right there.
+ *
+ * Collective over amrex::ParallelContext::CommunicatorSub().
+ *
+ * @param[in] missing  this rank's counts
+ * @param[in] var_name variable in the file
+ * @param[in] fname    file it was read from
+ */
+inline void
+report_missing_values (NCLocalFab::Missing missing, const std::string& var_name,
+                       const std::string& fname)
+{
+    amrex::Long counts[2] = {missing.land, missing.water};
+    amrex::ParallelAllReduce::Sum(counts, 2, amrex::ParallelContext::CommunicatorSub());
+    if (counts[1] > 0) {
+        amrex::Abort("File " + fname + ": " + std::to_string(counts[1]) + " water cells of "
+                     + var_name + " hold its _FillValue or missing_value, or are not finite."
+                     " Give them values in the file, or check that the file's land agrees"
+                     " with the run's land mask.");
+    }
+    if (counts[0] > 0) {
+        amrex::Print() << "File " << fname << ": set " << counts[0] << " land cells of "
+                       << var_name << " that hold its _FillValue or missing_value, or are not"
+                       " finite, to zero" << std::endl;
+    }
+}
 
 /**
  * \brief The boxes, cell-centered and with ghost cells, of every FAB this rank owns
@@ -723,6 +816,16 @@ BuildLocalFABsFromNetCDFFile (const amrex::Box& domain,
 
         NCLocalFab& out = *fab_vars[iv];
         out.pieces.clear();
+        for (const auto& [attr, has, val] : { std::make_tuple("_FillValue", &out.has_fill, &out.fill_value),
+                                              std::make_tuple("missing_value", &out.has_missing, &out.missing_value) })
+        {
+            *has = false;
+            if (var.has_attr(attr)) {
+                std::vector<double> v;
+                var.get_attr(attr, v);
+                if (!v.empty()) { *has = true; *val = v[0]; }
+            }
+        }
         for (int ir = 0; ir < nreads; ++ir) {
             const amrex::Box local = (ir < static_cast<int>(region.size()))
                 ? (data_box & amrex::convert(region[ir], data_box.ixType())) : amrex::Box();
