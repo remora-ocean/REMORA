@@ -169,9 +169,9 @@ REMORA::kpp_vmix (int lev)
             const Real iwm = Real(1.0e-6) * cff;
             const Real iws = Real(1.0e-7) * cff;
 
-            Real akv  = iwm + lmd_nu0m * nu_sx;
-            Real akt  = iws + lmd_nu0s * nu_sx;
-            Real aks  = akt;
+            Real akv      = iwm + lmd_nu0m * nu_sx;
+            Real akt_temp = iws + lmd_nu0s * nu_sx;
+            Real akt_salt = akt_temp;
 
             if (ddmix) {
                 // As in ROMS, the ratio at the cell below the w-level
@@ -180,8 +180,8 @@ REMORA::kpp_vmix (int lev)
                 ddDS = std::copysign(amrex::max(std::abs(ddDS), Real(1.0e-14)), ddDS);
                 const Real Rrho = alfaobeta(i,j,k-1) * ddDT / ddDS;
                 const KPPDoubleDiffusion dd = kpp_double_diffusion(Rrho, ddDS);
-                akt += dd.nu_ddt;
-                aks += dd.nu_dds;
+                akt_temp += dd.nu_ddt;
+                akt_salt += dd.nu_dds;
             }
 
             if (convec) {
@@ -190,13 +190,13 @@ REMORA::kpp_vmix (int lev)
                 const Real f = Real(1.0) - r * r;
                 const Real nu_sxc = f * f * f;
                 akv += lmd_nu0c * nu_sxc;
-                akt += lmd_nu0c * nu_sxc;
-                aks += lmd_nu0c * nu_sxc;
+                akt_temp += lmd_nu0c * nu_sxc;
+                akt_salt += lmd_nu0c * nu_sxc;
             }
 
             Akv(i,j,k) = akv;
-            Akt(i,j,k,Temp_comp) = akt;
-            Akt(i,j,k,Salt_comp) = aks;
+            Akt(i,j,k,Temp_comp) = akt_temp;
+            Akt(i,j,k,Salt_comp) = akt_salt;
         });
     }
 
