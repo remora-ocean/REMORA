@@ -38,6 +38,13 @@ While performing a ``cmake -LAH ..`` command will give descriptions of every opt
 
 **REMORA_ENABLE_TESTS** -- enables the base level regression test suite that will check whether each test will run its executable to completion successfully, and the unit tests in ``Tests/Unit``
 
+**REMORA_DATA_DIR** -- path to a checkout of `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_. In a build with ``REMORA_ENABLE_PNETCDF``, it adds the IdealMiniGrid tests, which read the NetCDF files in its ``IdealMiniGrid`` directory (see :ref:`sec:ci-netcdf-data-tests`). Only that directory is needed:
+
+::
+
+  git clone --depth 1 --filter=blob:none --sparse https://github.com/remora-ocean/REMORA-data.git
+  git -C REMORA-data sparse-checkout set IdealMiniGrid
+
 
 Building the Tests
 ~~~~~~~~~~~~~~~~~~

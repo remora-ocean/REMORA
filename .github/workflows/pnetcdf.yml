@@ -75,6 +75,13 @@ jobs:
         restore-keys: |
              ccache-${{ github.workflow }}-${{ github.job }}-git-
 
+    # The IdealMiniGrid regression tests read their NetCDF files from REMORA-data
+    - name: Get REMORA-data
+      run: |
+        git clone --depth 1 --filter=blob:none --sparse \
+          https://github.com/remora-ocean/REMORA-data.git ${{runner.workspace}}/REMORA-data
+        git -C ${{runner.workspace}}/REMORA-data sparse-checkout set IdealMiniGrid
+
     - name: Configure CMake
       run: |
         cmake \
@@ -87,6 +94,7 @@ jobs:
           -DREMORA_ENABLE_TESTS:BOOL=ON \
           -DREMORA_ENABLE_ALL_WARNINGS:BOOL=ON \
           -DREMORA_ENABLE_FCOMPARE:BOOL=ON \
+          -DREMORA_DATA_DIR:PATH=${{runner.workspace}}/REMORA-data \
           ${{github.workspace}}
 
     - name: Build

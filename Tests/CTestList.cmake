@@ -315,15 +315,25 @@ endfunction(add_test_restart_exact)
 # not copy the case itself. ParmParse reads the last occurrence of a setting, so the
 # additions override the base. Call it before the add_test_* function that runs the test.
 function(compose_test_input TEST_NAME BASE_NAME)
-    set(base_file ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${BASE_NAME}/${BASE_NAME}.i)
+    compose_test_input_from_file(${TEST_NAME}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${BASE_NAME}/${BASE_NAME}.i)
+endfunction(compose_test_input)
+
+# As compose_test_input, with the base input given as a file path, e.g. an input in Exec/.
+# The additions file may be left out, to run the base input as it is.
+function(compose_test_input_from_file TEST_NAME base_file)
     set(add_file ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${TEST_NAME}/${TEST_NAME}_additions.i)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${base_file} ${add_file})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${base_file})
     file(READ ${base_file} base_text)
-    file(READ ${add_file} add_text)
+    set(add_text "")
+    if (EXISTS ${add_file})
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${add_file})
+        file(READ ${add_file} add_text)
+    endif ()
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test_files/${TEST_NAME})
     file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/test_files/${TEST_NAME}/${TEST_NAME}.i
          "${base_text}\n${add_text}")
-endfunction(compose_test_input)
+endfunction(compose_test_input_from_file)
 
 # Run the case with OPTIONS_A and with OPTIONS_B and require the same answer, cell by cell
 # (remora_subset_compare). An optional extra argument is a string run B's log must contain;
@@ -1003,6 +1013,65 @@ add_test_abort(TidalBoundary_type_abort "remora_exec" "remora.tide_type must be 
 # trap stops the run.
 if (REMORA_ENABLE_PNETCDF)
   add_test_run(BC_nudg_coeff_ghosts BC_nudg_coeff_ghosts "remora_exec" "")
+endif ()
+
+#=============================================================================
+# IdealMiniGrid: grid, initial state, boundary data, forcing and climatology read from the
+# NetCDF files in REMORA-data's IdealMiniGrid directory (REMORA_DATA_DIR). Each case is an
+# input from Exec/IdealMiniGrid with the test's additions, run to step 100 as in the nightly
+# suite.
+#=============================================================================
+
+# Link the IdealMiniGrid data files into the test's run directory and into each of the
+# subdirectories given after TEST_NAME (runA and runB for add_test_restart), so the inputs can
+# name the files without a path.
+function(link_idealminigrid_data TEST_NAME)
+    file(GLOB data_files ${REMORA_DATA_DIR}/IdealMiniGrid/*.nc)
+    foreach (subdir "." ${ARGN})
+        set(run_dir ${CMAKE_CURRENT_BINARY_DIR}/test_files/${TEST_NAME}/${subdir})
+        file(MAKE_DIRECTORY ${run_dir})
+        foreach (data_file ${data_files})
+            get_filename_component(name ${data_file} NAME)
+            file(CREATE_LINK ${data_file} ${run_dir}/${name} SYMBOLIC)
+        endforeach ()
+    endforeach ()
+endfunction()
+
+if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
+    set(IDEALMINIGRID_EXEC_DIR ${PROJECT_SOURCE_DIR}/Exec/IdealMiniGrid)
+    set(IDEALMINIGRID_BASE ${CMAKE_CURRENT_BINARY_DIR}/test_files/IdealMiniGrid/IdealMiniGrid.i)
+
+    # Clamped boundaries everywhere, with the Salt boundary file
+    compose_test_input_from_file(IdealMiniGrid ${IDEALMINIGRID_EXEC_DIR}/inputs)
+    link_idealminigrid_data(IdealMiniGrid)
+    add_test_r(IdealMiniGrid "remora_exec" "plt00100")
+
+    # Variants of IdealMiniGrid
+    compose_test_input_from_file(IdealMiniGrid_restart ${IDEALMINIGRID_BASE})
+    link_idealminigrid_data(IdealMiniGrid_restart runA runB)
+    add_test_restart(IdealMiniGrid_restart "remora_exec" "plt00100" "chk00050")
+    foreach (test IdealMiniGrid_Uvel IdealMiniGrid_NSWall IdealMiniGridMask)
+        compose_test_input_from_file(${test} ${IDEALMINIGRID_BASE})
+        link_idealminigrid_data(${test})
+        add_test_r(${test} "remora_exec" "plt00100")
+    endforeach ()
+
+    # Chapman/Flather barotropic boundaries with clamped baroclinic ones (Uvel boundary file),
+    # Orlanski radiation with nudging (Salt boundary file), wind stress from a forcing file,
+    # climatology nudging, and the initial state read on a finer level and averaged down
+    foreach (pair "IdealMiniGrid_CF_Uvel;inputs_chapman_flather"
+                  "IdealMiniGrid_CFO_Salt;inputs_cf_orlanski"
+                  "IdealMiniGridWind;inputs_frc"
+                  "IdealMiniGridClim;inputs_clim_nudg"
+                  "IdealMiniGrid_synth_hires;inputs_synth_hires")
+        list(GET pair 0 test)
+        list(GET pair 1 input)
+        compose_test_input_from_file(${test} ${IDEALMINIGRID_EXEC_DIR}/${input})
+        link_idealminigrid_data(${test})
+        add_test_r(${test} "remora_exec" "plt00100")
+    endforeach ()
+elseif (REMORA_ENABLE_PNETCDF)
+    message(STATUS "REMORA_DATA_DIR does not hold IdealMiniGrid; skipping the IdealMiniGrid tests")
 endif ()
 
 #=============================================================================
