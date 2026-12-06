@@ -240,12 +240,10 @@ REMORA::MakeNewLevelFromCoarse (int lev, Real time, const BoxArray& ba,
     }
 #endif
 
-    // ********************************************************************************************
-    // If we are making a new level then the FillPatcher for this level hasn't been allocated yet
-    // ********************************************************************************************
+    // A level made here for the first time gets its fill patchers; one removed by a regrid and
+    // made again redefines those it had
     if (cf_width >= 0) {
         Construct_REMORAFillPatchers(lev);
-           Define_REMORAFillPatchers(lev);
     }
     define_flux_register(lev);
 
@@ -535,6 +533,9 @@ void REMORA::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& ba_in,
 
     init_masks(lev, ba, dm);
     init_stuff(lev, ba, dm);
+    if (lev > 0 && cf_width >= 0) {
+        Construct_REMORAFillPatchers(lev);
+    }
 
     // Every field exists now and nothing has read it: give the ghost cells no exchange fills
     // a number (see zero_level0_dry_ghost_cells)
@@ -974,14 +975,6 @@ void REMORA::init_stuff (int lev, const BoxArray& ba, const DistributionMapping&
         vec_ZoBot[lev]->setVal(solverChoice.Zob);
     }
 
-
-    // ********************************************************************************************
-    // Create the REMORAFillPatcher object
-    // ********************************************************************************************
-    if (lev > 0 && cf_width >= 0) {
-        Construct_REMORAFillPatchers(lev);
-           Define_REMORAFillPatchers(lev);
-    }
 }
 
 /**
