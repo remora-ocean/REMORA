@@ -777,18 +777,7 @@ REMORA::ApplyAtmosphericStates (const Vector<MultiFab*>& states, Real /*time*/)
         }
     }
 
-    const std::pair<int, Vector<std::unique_ptr<MultiFab>>*> received[] = {
-        {AtmosState::Uwind, &vec_uwind}, {AtmosState::Vwind, &vec_vwind},
-        {AtmosState::Pair, &vec_Pair},   {AtmosState::Qair, &vec_qair},
-        {AtmosState::Tair, &vec_Tair},   {AtmosState::Cloud, &vec_cloud},
-        {AtmosState::Rain, &vec_rain},   {AtmosState::SWrad, &vec_srflx},
-        {AtmosState::LWrad, &vec_longwave_down},
-    };
-    for (const auto& [lane, mf_vec] : received) {
-        if (driver_atmos_state_from_driver[lane]) {
-            fill_finer_levels_from_driver(*mf_vec);
-        }
-    }
+    fill_driver_fields_on_finer_levels();
 }
 
 /*
@@ -810,6 +799,56 @@ REMORA::fill_finer_levels_from_driver (Vector<std::unique_ptr<MultiFab>>& mf_vec
             MultiFab crse_n(*mf_vec[lev-1], amrex::make_alias, n, 1);
             FillCoarsePatch(lev, t_new[lev], &fine_n, &crse_n, foextrap_bc());
         }
+    }
+}
+
+/*
+ * \brief Fills every field the driver supplied on the last exchange on levels 1 and up,
+ *        from level 0 through each level in turn.
+ *
+ * Called at each exchange and after each regrid, since a regrid makes the finer levels'
+ * surface fields again with their input-file values. Level 0's fields are not changed
+ * between exchanges, so a refill after a regrid gives what the exchange would have.
+ * Levels above 0 are always filled from level 0 up, because a finer level's masked
+ * stress and fluxes would carry land zeros into wet cells of the next level.
+ */
+void
+REMORA::fill_driver_fields_on_finer_levels ()
+{
+    if (!running_with_coupling_driver) { return; }
+
+    if (driver_atmos_forcing_mode == DriverAtmosForcingMode::State) {
+        const std::pair<int, Vector<std::unique_ptr<MultiFab>>*> received[] = {
+            {AtmosState::Uwind, &vec_uwind}, {AtmosState::Vwind, &vec_vwind},
+            {AtmosState::Pair, &vec_Pair},   {AtmosState::Qair, &vec_qair},
+            {AtmosState::Tair, &vec_Tair},   {AtmosState::Cloud, &vec_cloud},
+            {AtmosState::Rain, &vec_rain},   {AtmosState::SWrad, &vec_srflx},
+            {AtmosState::LWrad, &vec_longwave_down},
+        };
+        for (const auto& [lane, mf_vec] : received) {
+            if (driver_atmos_state_from_driver[lane]) {
+                fill_finer_levels_from_driver(*mf_vec);
+            }
+        }
+        return;
+    }
+
+    // Levels above 0 interpolate the level-0 fluxes, then mask them with their own land
+    for (auto* mf_vec : {&vec_sustr, &vec_svstr, &vec_srflx, &vec_lrflx, &vec_lhflx,
+                         &vec_shflx, &vec_stflux, &vec_rain, &vec_evap}) {
+        fill_finer_levels_from_driver(*mf_vec);
+    }
+    auto apply_mask = [] (MultiFab* mf, const MultiFab* mask) {
+        if (mf == nullptr || mask == nullptr) { return; }
+        const IntVect ng = amrex::min(mf->nGrowVect(), mask->nGrowVect());
+        for (int n = 0; n < mf->nComp(); ++n) {
+            MultiFab::Multiply(*mf, *mask, 0, n, 1, ng);
+        }
+    };
+    for (int lev = 1; lev <= finest_level; ++lev) {
+        apply_mask(vec_sustr[lev].get(), vec_msku[lev].get());
+        apply_mask(vec_svstr[lev].get(), vec_mskv[lev].get());
+        apply_mask(vec_stflux[lev].get(), vec_mskr[lev].get());
     }
 }
 
@@ -960,23 +999,7 @@ REMORA::ApplyAtmosphericFluxes (const Vector<MultiFab*>& states, Real /*time*/)
     vec_evap[0]->FillBoundary(geom[0].periodicity());
     vec_stflux[0]->FillBoundary(geom[0].periodicity());
 
-    // Levels above 0 interpolate the level-0 fluxes, then mask them with their own land
-    for (auto* mf_vec : {&vec_sustr, &vec_svstr, &vec_srflx, &vec_lrflx, &vec_lhflx,
-                         &vec_shflx, &vec_stflux, &vec_rain, &vec_evap}) {
-        fill_finer_levels_from_driver(*mf_vec);
-    }
-    auto apply_mask = [] (MultiFab* mf, const MultiFab* mask) {
-        if (mf == nullptr || mask == nullptr) { return; }
-        const IntVect ng = amrex::min(mf->nGrowVect(), mask->nGrowVect());
-        for (int n = 0; n < mf->nComp(); ++n) {
-            MultiFab::Multiply(*mf, *mask, 0, n, 1, ng);
-        }
-    };
-    for (int lev = 1; lev <= finest_level; ++lev) {
-        apply_mask(vec_sustr[lev].get(), vec_msku[lev].get());
-        apply_mask(vec_svstr[lev].get(), vec_mskv[lev].get());
-        apply_mask(vec_stflux[lev].get(), vec_mskr[lev].get());
-    }
+    fill_driver_fields_on_finer_levels();
 
     // Once per run, or every exchange at remora.v >= 1. verbose is a ParmParse
     // value, so every rank takes the same branch around the collectives.

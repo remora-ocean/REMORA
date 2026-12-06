@@ -671,12 +671,15 @@ REMORA::check_dry_box_nesting () const
 
 /**
  * Regrid (overrides AmrCore), then make sure level 1 has not grown into a dropped level-0 box.
+ * A regrid makes the finer levels' surface fields again, so the fields a coupling driver
+ * supplies are filled again from level 0.
  */
 void
 REMORA::regrid (int lbase, Real time, bool initial)
 {
     AmrCore::regrid(lbase, time, initial);
     check_dry_box_nesting();
+    fill_driver_fields_on_finer_levels();
 }
 
 /**
