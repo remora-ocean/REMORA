@@ -40,16 +40,10 @@ REMORA::fill_from_bdyfiles (int lev, MultiFab& mf_to_fill, const MultiFab& mf_ma
     // level, data that is cell-centered across the boundary is placed at the fine ghost-cell
     // center by interpolating between that value and the first interior cell, with weight
     // wx or wy on the interior. Nodal data sits on the face at every level and is copied.
-    int rx = 1;
-    int ry = 1;
-    for (int k = 0; k < lev; ++k) {
-        rx *= ref_ratio[k][0];
-        ry *= ref_ratio[k][1];
-    }
-    const Real wx = (mf_index_type[0] == 0) ? boundary_interp::clamped_ghost_interior_weight(rx)
-                                            : Real(0.0);
-    const Real wy = (mf_index_type[1] == 0) ? boundary_interp::clamped_ghost_interior_weight(ry)
-                                            : Real(0.0);
+    const Real wx = (mf_index_type[0] == 0)
+        ? boundary_interp::clamped_ghost_interior_weight(cum_ref_ratios[lev][0]) : Real(0.0);
+    const Real wy = (mf_index_type[1] == 0)
+        ? boundary_interp::clamped_ghost_interior_weight(cum_ref_ratios[lev][1]) : Real(0.0);
 
     int ncomp;
 

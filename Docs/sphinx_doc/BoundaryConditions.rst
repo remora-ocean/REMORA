@@ -412,8 +412,12 @@ as in ROMS. On a refined level, a ghost cell that is cell-centered across the bo
 Its value is interpolated linearly between the file value and the first interior cell: with a
 refinement ratio :math:`r` across the boundary relative to level 0, the interior gets weight
 :math:`(r-1)/(r+1)`, a third at :math:`r = 2`. Next to a land cell the file value is used unchanged.
-Normal velocities lie on the boundary face at every level and take the file value. Flather's
-elevation is a face value and is also used unchanged.
+The interior weight grows with :math:`r` (0.6 at :math:`r = 4`), so on deep hierarchies a clamped
+boundary acts more like a zero-gradient one. Further ghost layers copy the first.
+Normal velocities lie on the boundary face at every level and take the file value. The file
+elevation that Flather reads is a face value and is also used unchanged. Flather also averages
+the model's elevation in the ghost cell and the first interior cell onto the face. With ``zeta``
+clamped, that ghost value is now the interpolated one, so the average is centered on the fine face.
 
 Here ``ext_dir``, ``foextrap``, and ``reflect_even`` refer to AMReX keywords.   The ``ext_dir`` type
 refers to an "external Dirichlet" boundary, which means the values must be specified by the user, unless
