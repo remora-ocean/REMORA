@@ -1379,9 +1379,11 @@ List of Parameters
 +------------------------------------------+----------------------------------------+------------------------+----------------+
 | **remora.vertical_mixing_type**          | Vertical mixing type. ``analytic``     | ``analytic`` /         | ``analytic``   |
 |                                          |                                        |                        |                |
-|                                          | function is specified in               | ``GLS``                |                |
+|                                          | function is specified in               | ``GLS`` /              |                |
 |                                          |                                        |                        |                |
-|                                          | ``prob.cpp``.                          |                        |                |
+|                                          | ``prob.cpp``. ``kpp`` is experimental; | ``kpp``                |                |
+|                                          |                                        |                        |                |
+|                                          | see :ref:`sec:VerticalMixing`.         |                        |                |
 +------------------------------------------+----------------------------------------+------------------------+----------------+
 | **remora.gls_stability_type**            | Stability function to use for GLS      | ``Canuto_A`` /         | ``Canuto_A``   |
 |                                          |                                        |                        |                |
@@ -1771,6 +1773,51 @@ List of GLS-specific parameters
 +----------------------------------+--------------------------------------+-------------------+----------------+
 | **remora.Akp_bak**               | Initial/minimum value of Akp         | Real number       | 5.0e-6         |
 |                                  |                                      |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+
+.. _list-of-parameters-kpp:
+
+List of KPP-specific parameters
+-------------------------------
+
+These switches correspond to the ROMS CPP options. The constants of the scheme are fixed, with the
+values of ROMS ``mod_scalars.F``.
+
++----------------------------------+--------------------------------------+-------------------+----------------+
+| Parameter                        | Definition                           | Acceptable        | Default        |
+|                                  |                                      | Values            |                |
++==================================+======================================+===================+================+
+| **remora.kpp_rimix**             | Shear-instability mixing (ROMS       | true / false      | true           |
+|                                  |                                      |                   |                |
+|                                  | ``LMD_RIMIX``)                       |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.kpp_convec**            | Convective mixing where the water    | true / false      | true           |
+|                                  |                                      |                   |                |
+|                                  | column is statically unstable (ROMS  |                   |                |
+|                                  |                                      |                   |                |
+|                                  | ``LMD_CONVEC``)                      |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.kpp_ddmix**             | Double-diffusive mixing (ROMS        | true / false      | true           |
+|                                  |                                      |                   |                |
+|                                  | ``LMD_DDMIX``)                       |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.kpp_ri_splines**        | Shear in the Richardson number from  | true / false      | true           |
+|                                  |                                      |                   |                |
+|                                  | splines (ROMS ``RI_SPLINES``), or    |                   |                |
+|                                  |                                      |                   |                |
+|                                  | from centered differences if false   |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.kpp_ri_horavg**         | Average the Richardson number        | true / false      | false          |
+|                                  |                                      |                   |                |
+|                                  | horizontally (ROMS ``RI_HORAVG``).   |                   |                |
+|                                  |                                      |                   |                |
+|                                  | Needs ``kpp_ri_splines = false``.    |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.kpp_ri_veravg**         | Average the Richardson number        | true / false      | false          |
+|                                  |                                      |                   |                |
+|                                  | vertically (ROMS ``RI_VERAVG``).     |                   |                |
+|                                  |                                      |                   |                |
+|                                  | Needs ``kpp_ri_splines = false``.    |                   |                |
 +----------------------------------+--------------------------------------+-------------------+----------------+
 
 .. _list-of-parameters surface-forcing:

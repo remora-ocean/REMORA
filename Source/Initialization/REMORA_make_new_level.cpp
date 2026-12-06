@@ -619,6 +619,7 @@ void REMORA::resize_stuff(int lev)
     vec_EminusP.resize(lev+1);
     vec_alpha.resize(lev+1);
     vec_beta.resize(lev+1);
+    vec_alfaobeta.resize(lev+1);
 
     vec_DUon.resize(lev+1);
     vec_DVom.resize(lev+1);
@@ -869,6 +870,9 @@ void REMORA::init_stuff (int lev, const BoxArray& ba, const DistributionMapping&
     vec_rhoS[lev].reset(new MultiFab(ba,dm,1,IntVect(NGROW,NGROW,0)));
     vec_rhoA[lev].reset(new MultiFab(ba,dm,1,IntVect(NGROW,NGROW,0)));
     vec_bvf[lev].reset(new MultiFab(convert(ba,IntVect(0,0,1)),dm,1,IntVect(NGROW,NGROW,0)));
+    if (solverChoice.vert_mixing_type == VertMixingType::kpp && solverChoice.kpp_ddmix) {
+        vec_alfaobeta[lev].reset(new MultiFab(ba,dm,1,IntVect(NGROW,NGROW,0)));
+    }
 
     vec_tke[lev].reset(new MultiFab(convert(ba,IntVect(0,0,1)),dm,3,IntVect(NGROW,NGROW,0)));
     vec_gls[lev].reset(new MultiFab(convert(ba,IntVect(0,0,1)),dm,3,IntVect(NGROW,NGROW,0)));

@@ -2,7 +2,8 @@
  * Checks the velocity scales of Large et al. (1994), Eqs. (B1)-(B2), in REMORA_KPP.H against
  * closed forms: at stability parameters zeta = kappa*dist*B/ustar^3 picked so each regime gives a
  * simple value, in the free-convection limit of zero stress, and for continuity across the
- * regime boundaries, which Large et al. chose their constants to give.
+ * regime boundaries, which Large et al. chose their constants to give. Also checks the
+ * double-diffusive diffusivities in each regime against their closed forms.
  */
 #include "REMORA_KPP.H"
 
@@ -89,6 +90,42 @@ int main ()
               1.0e-3);
         check("ws across zeta = -1", scales_at_zeta(-1.0 - d).ws, scales_at_zeta(-1.0 + d).ws,
               1.0e-3);
+    }
+
+    {
+        // Double diffusion, from the formulas of Large et al. (1994) with the constants of ROMS
+        // mod_scalars.F. Salt fingering halfway to the density ratio limit 1.9.
+        const double nuf = 1.0e-3, fdd = 0.7;
+        const auto d = kpp_double_diffusion(Real(1.45), Real(0.1));
+        check("salt fingering nu_dds", d.nu_dds, nuf * 0.75 * 0.75 * 0.75, tol);
+        check("salt fingering nu_ddt", d.nu_ddt, fdd * nuf * 0.75 * 0.75 * 0.75, tol);
+    }
+    {
+        // Diffusive convection, on both sides of the density ratio 0.5 where the salinity
+        // formula changes
+        const double nu = 1.5e-6, tdd1 = 0.909, tdd2 = 4.6, tdd3 = 0.54;
+        const double sdd1 = 0.15, sdd2 = 1.85, sdd3 = 0.85;
+        for (const double R : {0.25, 0.75}) {
+            const auto d = kpp_double_diffusion(Real(R), Real(-0.1));
+            const double nu_ddt = nu * tdd1 * std::exp(tdd2 * std::exp(-tdd3 * (1.0 / R - 1.0)));
+            const double nu_dds = (R < 0.5) ? nu_ddt * sdd1 * R : nu_ddt * (sdd2 * R - sdd3);
+            check("diffusive convection nu_ddt", d.nu_ddt, nu_ddt, tol);
+            check("diffusive convection nu_dds", d.nu_dds, nu_dds, tol);
+        }
+    }
+    {
+        // No double diffusion beyond the salt fingering limit, or where the signs of the density
+        // ratio and the salinity difference fit neither regime
+        const double args[4][2] = {{3.0, 0.1}, {2.0, -0.1}, {0.5, 0.1}, {-1.0, -0.1}};
+        for (const auto& a : args) {
+            const auto d = kpp_double_diffusion(Real(a[0]), Real(a[1]));
+            if (!(d.nu_ddt == Real(0.0) && d.nu_dds == Real(0.0))) {
+                std::printf("double diffusion at Rrho %g, dS %g: got %.17g, %.17g, expected 0\n",
+                            a[0], a[1], static_cast<double>(d.nu_ddt),
+                            static_cast<double>(d.nu_dds));
+                ++failures;
+            }
+        }
     }
 
     if (failures == 0) {

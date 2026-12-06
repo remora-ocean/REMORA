@@ -46,7 +46,7 @@ enum class PlotfileType {
 
 /** \brief vertical mixing type */
 enum class VertMixingType {
-    analytic, GLS
+    analytic, GLS, kpp
 };
 
 /** \brief horizontal viscosity/diffusion type */
@@ -793,6 +793,8 @@ struct SolverChoice {
         if (amrex::toLower(vert_mixing_type_string) == "analytical" ||
             amrex::toLower(vert_mixing_type_string) == "analytic") {
             vert_mixing_type = VertMixingType::analytic;
+        } else if (amrex::toLower(vert_mixing_type_string) == "kpp") {
+            vert_mixing_type = VertMixingType::kpp;
         } else if (amrex::toLower(vert_mixing_type_string) == "gls") {
             vert_mixing_type = VertMixingType::GLS;
             if (amrex::toLower(gls_stability_type_string) == "canuto_a") {
@@ -852,6 +854,25 @@ struct SolverChoice {
                 gls_Gh0 = amrex::Real(0.028);
                 gls_Ghcri = amrex::Real(0.02);
             }
+        }
+
+        // Read in KPP switches, which correspond to the ROMS CPP options LMD_RIMIX,
+        // LMD_CONVEC, LMD_DDMIX, RI_SPLINES, RI_HORAVG and RI_VERAVG
+        if (vert_mixing_type == VertMixingType::kpp) {
+            pp.queryAdd("kpp_rimix", kpp_rimix);
+            pp.queryAdd("kpp_convec", kpp_convec);
+            pp.queryAdd("kpp_ddmix", kpp_ddmix);
+            pp.queryAdd("kpp_ri_splines", kpp_ri_splines);
+            pp.queryAdd("kpp_ri_horavg", kpp_ri_horavg);
+            pp.queryAdd("kpp_ri_veravg", kpp_ri_veravg);
+            // ROMS ignores RI_HORAVG and RI_VERAVG when RI_SPLINES is defined
+            if (kpp_ri_splines && (kpp_ri_horavg || kpp_ri_veravg)) {
+                amrex::Abort("remora.kpp_ri_horavg and remora.kpp_ri_veravg need "
+                             "remora.kpp_ri_splines = false");
+            }
+            amrex::Print() << "WARNING: remora.vertical_mixing_type = kpp is EXPERIMENTAL. "
+                           << "It has interior mixing only: no surface or bottom boundary "
+                           << "layer yet." << std::endl;
         }
 
         // Read and compute inverse nudging coeffs from inputs given in days,
@@ -1063,6 +1084,14 @@ struct SolverChoice {
 
     // Mixing type and parameters
     VertMixingType vert_mixing_type;
+    // KPP processes: shear instability, convection and double diffusion in the interior
+    bool kpp_rimix  = true;
+    bool kpp_convec = true;
+    bool kpp_ddmix  = true;
+    // Gradient Richardson number from spline-fitted shear, or smoothed finite differences
+    bool kpp_ri_splines = true;
+    bool kpp_ri_horavg  = false;
+    bool kpp_ri_veravg  = false;
     HorizMixingType horiz_mixing_type;
     ScaledToGridAMRScaling scaled_to_grid_amr_scaling = ScaledToGridAMRScaling::none;
     GLS_StabilityType gls_stability_type;

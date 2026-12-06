@@ -11,6 +11,7 @@ using namespace amrex;
  * @param[  out] bvf      Brunt-Vaisala frequency
  * @param[  out] alpha    thermal expansion coefficient
  * @param[  out] beta     saline contraction coefficient
+ * @param[  out] alfaobeta ratio of alpha to beta at every level, for KPP double diffusion
  * @param[in   ] Hz       vertical cell height
  * @param[in   ] z_r      z coordinates at rho points
  * @param[in   ] z_w      z coordinates at w points
@@ -27,6 +28,7 @@ REMORA::rho_eos (const Box& bx,
                 const Array4<Real      >& bvf,
                 const Array4<Real      >& alpha,
                 const Array4<Real      >& beta,
+                const Array4<Real      >& alfaobeta,
                 const Array4<Real const>& Hz,
                 const Array4<Real const>& z_w,
                 const Array4<Real const>& z_r,
@@ -35,9 +37,9 @@ REMORA::rho_eos (const Box& bx,
                 const int N)
 {
     if (solverChoice.eos_type == EOSType::linear) {
-        lin_eos(bx, state, rho, rhoA, rhoS, bvf, Hz, z_w, z_r, h, mskr, N);
+        lin_eos(bx, state, rho, rhoA, rhoS, bvf, alfaobeta, Hz, z_w, z_r, h, mskr, N);
     } else if (solverChoice.eos_type == EOSType::nonlinear) {
-        nonlin_eos(bx, state, rho, rhoA, rhoS, bvf, alpha, beta, Hz, z_w, z_r, h, mskr, N);
+        nonlin_eos(bx, state, rho, rhoA, rhoS, bvf, alpha, beta, alfaobeta, Hz, z_w, z_r, h, mskr, N);
     } else {
         Abort("Unknown EOS type in rho_eos");
     }
@@ -50,6 +52,7 @@ REMORA::rho_eos (const Box& bx,
  * @param[  out] rhoA     vertically-averaged density
  * @param[  out] rhoS     density perturbation
  * @param[  out] bvf      Brunt-Vaisala frequency
+ * @param[  out] alfaobeta ratio of alpha to beta at every level, for KPP double diffusion
  * @param[in   ] Hz       vertical cell height
  * @param[in   ] z_r      z coordinates at rho points
  * @param[in   ] z_w      z coordinates at w points
@@ -64,6 +67,7 @@ REMORA::lin_eos (const Box& bx,
                 const Array4<Real      >& rhoA,
                 const Array4<Real      >& rhoS,
                 const Array4<Real      >& bvf,
+                const Array4<Real      >& alfaobeta,
                 const Array4<Real const>& Hz,
                 const Array4<Real const>& z_w,
                 const Array4<Real const>& z_r,
@@ -136,6 +140,16 @@ REMORA::lin_eos (const Box& bx,
     {
         bvf(i,j,k) = -gorho0 * (rho(i,j,k)-rho(i,j,k-1)) / (z_r(i,j,k)-z_r(i,j,k-1));
     });
+
+    if (alfaobeta) {
+        // As in ROMS, the ratio is Tcoef when Scoef is zero
+        const Real cff = (Scoef == Real(0.0)) ? Real(1.0) : Real(1.0) / Scoef;
+        const Real ratio = cff * Tcoef;
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            alfaobeta(i,j,k) = ratio;
+        });
+    }
 }
 
 /**
@@ -147,6 +161,7 @@ REMORA::lin_eos (const Box& bx,
  * @param[  out] bvf      Brunt-Vaisala frequency
  * @param[  out] alpha    thermal expansion coefficient
  * @param[  out] beta     saline contraction coefficient
+ * @param[  out] alfaobeta ratio of alpha to beta at every level, for KPP double diffusion
  * @param[in   ] Hz       vertical cell height
  * @param[in   ] z_r      z coordinates at rho points
  * @param[in   ] z_w      z coordinates at w points
@@ -163,6 +178,7 @@ REMORA::nonlin_eos (const Box& bx,
                 const Array4<Real      >& bvf,
                 const Array4<Real      >& alpha,
                 const Array4<Real      >& beta,
+                const Array4<Real      >& alfaobeta,
                 const Array4<Real const>& Hz,
                 const Array4<Real const>& z_w,
                 const Array4<Real const>& z_r,
@@ -189,6 +205,8 @@ REMORA::nonlin_eos (const Box& bx,
     // This function's caller has logic to determine whether alpha and beta are
     // defined, so testing on alpha and beta doubles as a check on the physics
     bool calc_alpha_beta = solverChoice.bulk_fluxes && alpha && beta;
+    // The derivatives are needed at every level for KPP double diffusion
+    bool calc_derivatives = calc_alpha_beta || alfaobeta;
 //
 //=======================================================================
 //  Non-linear equation of state.
@@ -208,7 +226,7 @@ REMORA::nonlin_eos (const Box& bx,
         Real C1 = U00+Tt*(U01+Tt*(U02+Tt*(U03+Tt*U04)));
         Real C2 = V00+Tt*(V01+Tt*V02);
 
-        if (calc_alpha_beta) {
+        if (calc_derivatives) {
             Real dCdT0=Q01+Tt*(two*Q02+Tt*(Real(3.0)*Q03+Tt*(Real(4.0)*Q04+
                          Tt*Real(5.0)*Q05)));
             Real dCdT1=U01+Tt*(two*U02+Tt*(Real(3.0)*U03+Tt*Real(4.0)*U04));
@@ -244,7 +262,7 @@ REMORA::nonlin_eos (const Box& bx,
         // This line may need to move once bluk fluxes are added
         rho(i,j,k) = den(i,j,k);
 
-        if (calc_alpha_beta) {
+        if (calc_derivatives) {
             Real dCdT3=A01+Tt*(two*A02+Tt*(Real(3.0)*A03+Tt*Real(4.0)*A04));
             Real dCdT4=B01+Tt*(two*B02+Tt*Real(3.0)*B03);
             Real dCdT5=D01+Tt*two*D02;
@@ -303,6 +321,18 @@ REMORA::nonlin_eos (const Box& bx,
             bvf(i,j,k+1) = -l_g * (den_up - den_dn) / (Real(0.5) * (den_up+den_dn) * (z_r(i,j,k+1) - z_r(i,j,k)));
         }
     });
+
+    if (alfaobeta) {
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            Real Tpr10 = Real(0.1)*z_r(i,j,k);
+            Real cff1 = Tpr10 * den1(i,j,k);
+            Real cff2 = bulk(i,j,k) * (bulk(i,j,k) + Tpr10);
+            Real Tcof = -(DbulkDT(i,j,k) * cff1 + Dden1DT(i,j,k) * cff2);
+            Real Scof = (DbulkDS(i,j,k) * cff1 + Dden1DS(i,j,k) * cff2);
+            alfaobeta(i,j,k) = Tcof / Scof;
+        });
+    }
 
     if (calc_alpha_beta) {
         ParallelFor(bxD, [=] AMREX_GPU_DEVICE (int i, int j, int )

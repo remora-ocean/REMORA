@@ -747,6 +747,55 @@ A relative wind of exactly zero is not a usable test. The stress is normalized b
 without gustiness, as in myROMS, so as the relative wind goes to zero the stress keeps the magnitude
 the gustiness gives it and takes the direction of whatever round-off remains.
 
+KPP vertical mixing tests
+-------------------------
+
+These cover the interior mixing of **remora.vertical_mixing_type = kpp**. The comparisons run
+the case twice, with an option on and off, and need no reference file.
+
++---------------------------------+----------+---------------------------------------------------------+
+| Test                            | nx ny nz | What it asserts                                         |
++=================================+==========+=========================================================+
+| Upwelling_KPP_convection        | 41 80 16 | in a statically unstable column at rest (``Tcoef``      |
+|                                 |          |                                                         |
+|                                 |          | negative), Akv and Akt after one step are the internal  |
+|                                 |          |                                                         |
+|                                 |          | wave plus convective values of ROMS, to 1e-12           |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP_ri_splines    | 39 4 30  | the spline and centered-difference shears give          |
+|                                 |          |                                                         |
+|                                 |          | different answers                                       |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP_ri_horavg     | 39 4 30  | the horizontal average of the Richardson number         |
+|                                 |          |                                                         |
+|                                 |          | changes the answer                                      |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP_ri_veravg     | 39 4 30  | the vertical average of the Richardson number changes   |
+|                                 |          |                                                         |
+|                                 |          | the answer                                              |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP_ddmix         | 39 4 30  | double diffusion changes the answer in a column in the  |
+|                                 |          |                                                         |
+|                                 |          | diffusive convection regime (linear equation of state   |
+|                                 |          |                                                         |
+|                                 |          | with negative ``Tcoef``)                                |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP_tiled         | 39 4 30  | with both averages on, small tiles give the same        |
+|                                 |          |                                                         |
+|                                 |          | answer as one tile per box, bitwise                     |
++---------------------------------+----------+---------------------------------------------------------+
+| Upwelling_KPP_ri\_              | 41 80 16 | an average of the Richardson number requested with      |
+| smoothing_abort                 |          |                                                         |
+|                                 |          | the spline shear is rejected                            |
++---------------------------------+----------+---------------------------------------------------------+
+
+Shear mixing needs a shear of more than about 6e-3 1/s. BoundaryLayer reaches it within a few
+steps; Upwelling, Seamount and DoubleGyre do not. BoundaryLayer is uniform in y, so the tiling test
+cannot show a mix-up of columns in y. Its x edges are walls, so the copy of the Richardson number
+outside them is exercised; the periodic y edges are not. No test checks the double-diffusive ratio
+of the nonlinear equation of state: BoundaryLayer's temperature and salinity both stabilize, so
+they are in neither double-diffusive regime.
+
 Grid input tests
 ----------------
 

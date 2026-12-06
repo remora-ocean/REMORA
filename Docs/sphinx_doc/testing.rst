@@ -204,7 +204,9 @@ rather than assumed.
 - ``REMORA_KPP_test.cpp`` (ctest ``KPP``) tests the turbulent velocity scales of the KPP vertical
   mixing scheme (Large et al. 1994) in ``REMORA_KPP.H`` against closed forms: in each stability
   regime, in the free-convection limit of zero stress, and across the regime boundaries, where the
-  profiles are continuous to three figures. It needs no NetCDF, so it runs in every build.
+  profiles are continuous to three figures. It also tests the double-diffusive diffusivities in the
+  salt fingering and diffusive convection regimes against their closed forms, and that they are
+  zero outside them. It needs no NetCDF, so it runs in every build.
 - ``REMORA_Shortwave_test.cpp`` (ctest ``Shortwave``) tests the Jerlov shortwave absorption profile
   in ``REMORA_Shortwave.H``: the coefficients of all nine water types against ROMS's table, and the
   fraction of the surface flux reaching the surface and 10 m against the two-band closed form. It

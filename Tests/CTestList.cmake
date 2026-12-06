@@ -609,6 +609,15 @@ add_test_r(Upwelling_qdrag              "remora_exec" "plt00010")
 add_test_r(Upwelling_logdrag            "remora_exec" "plt00010")
 add_test_r(Upwelling_Fennel             "remora_exec" "plt00010")
 add_test_r(Upwelling_ECB                "remora_exec" "plt00003")
+# KPP interior mixing. In a statically unstable column at rest, Akv and Akt must be the internal
+# wave and convective values of ROMS lmd_vmix.F: 1e-6/sqrt(1e-7) + 0.01 and 1e-7/sqrt(1e-7) +
+# 0.01 at the interior w-levels, so half that in the top and bottom cells of the plotfile.
+compose_test_input(Upwelling_KPP_convection Upwelling)
+add_test_extrema(Upwelling_KPP_convection "remora_exec" "plt00001" 1e-12
+    Akv 0.0065811388301 0.01316227766  Akt 0.005158113883 0.010316227766)
+compose_test_input(Upwelling_KPP_ri_smoothing_abort Upwelling)
+add_test_abort(Upwelling_KPP_ri_smoothing_abort "remora_exec"
+    "remora.kpp_ri_horavg and remora.kpp_ri_veravg need remora.kpp_ri_splines = false")
 # The biology kernels must not depend on how CPU tiles split a box: run each model on
 # Seamount, whose biology varies in both x and y, untiled and with small horizontal
 # tiles, and require the two runs to agree bitwise. (Upwelling is uniform in x, so it
@@ -637,6 +646,27 @@ add_test_layout(DoubleGyre_layout_bcs_first_exchanged DoubleGyre "remora_exec" "
                 "amr.max_grid_size=256 remora.cf_set_2d_bcs=2"
                 "amr.max_grid_size_x=27 amr.max_grid_size_y=54 amr.blocking_factor=1 remora.cf_set_2d_bcs=2")
 add_test_r_hitol(BoundaryLayer          "remora_exec" "plt00010")
+# Each way of forming the gradient Richardson number, and each smoothing of it, must change
+# the answer once the wind has made shear
+compose_test_input(BoundaryLayer_KPP_ri_splines BoundaryLayer)
+add_test_r_selfdiffer(BoundaryLayer_KPP_ri_splines "remora_exec" "plt00010"
+    "remora.kpp_ri_splines=true" "remora.kpp_ri_splines=false")
+compose_test_input(BoundaryLayer_KPP_ri_horavg BoundaryLayer)
+add_test_r_selfdiffer(BoundaryLayer_KPP_ri_horavg "remora_exec" "plt00010"
+    "remora.kpp_ri_horavg=true" "remora.kpp_ri_horavg=false")
+compose_test_input(BoundaryLayer_KPP_ri_veravg BoundaryLayer)
+add_test_r_selfdiffer(BoundaryLayer_KPP_ri_veravg "remora_exec" "plt00010"
+    "remora.kpp_ri_veravg=true" "remora.kpp_ri_veravg=false")
+# Double diffusion must change the answer in a column in its diffusive convection regime
+compose_test_input(BoundaryLayer_KPP_ddmix BoundaryLayer)
+add_test_r_selfdiffer(BoundaryLayer_KPP_ddmix "remora_exec" "plt00010"
+    "remora.kpp_ddmix=true" "remora.kpp_ddmix=false")
+# The horizontal average of the Richardson number reads neighbouring columns, so KPP with it must
+# not depend on how tiles split a box. BoundaryLayer has shear mixing and walls in x, though it is
+# uniform in y.
+compose_test_input(BoundaryLayer_KPP_tiled BoundaryLayer)
+add_test_layout(BoundaryLayer_KPP_tiled BoundaryLayer_KPP_tiled "remora_exec" "plt00010" "none"
+    "remora.omp_tile_size=1024000 1024000 1024000" "remora.omp_tile_size=2 3 1024000")
 add_test_r(DogboneAnalytic              "remora_exec" "plt00010")
 add_test_r(DogboneAnalytic_MLvel        "remora_exec" "plt_ml00010")
 # MLvel with cf_avgdown_volume_weighted: must match its own gold and differ from MLvel's, so

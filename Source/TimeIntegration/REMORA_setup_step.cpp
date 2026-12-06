@@ -158,6 +158,9 @@ REMORA::setup_step (int lev, Real time, Real dt_lev)
                                               DriverUsesStateForcing(driver_atmos_forcing_mode)))
                                             ? vec_beta[lev]->array(mfi)  : Array4<Real>();
 
+        Array4<Real      > const& alfaobeta = vec_alfaobeta[lev]
+                                            ? vec_alfaobeta[lev]->array(mfi) : Array4<Real>();
+
         Array4<Real const> const& on_u = vec_metric_u[lev]->const_array(mfi,MetricU::on_u);
         Array4<Real const> const& om_v = vec_metric_v[lev]->const_array(mfi,MetricV::om_v);
 
@@ -192,7 +195,7 @@ REMORA::setup_step (int lev, Real time, Real dt_lev)
         });
 
         Array4<Real const> const& state_old = S_old.const_array(mfi);
-        rho_eos(gbx2,state_old,rho,rhoA,rhoS,bvf,alpha,beta,Hz,z_w,z_r,h,mskr,N);
+        rho_eos(gbx2,state_old,rho,rhoA,rhoS,bvf,alpha,beta,alfaobeta,Hz,z_w,z_r,h,mskr,N);
     }
 
     const Real Cdb_min = solverChoice.Cdb_min;
@@ -345,6 +348,8 @@ REMORA::setup_step (int lev, Real time, Real dt_lev)
     if (solverChoice.vert_mixing_type == VertMixingType::analytic) {
         // Update Akv if using analytic mixing
         set_analytic_vmix(lev);
+    } else if (solverChoice.vert_mixing_type == VertMixingType::kpp) {
+        kpp_vmix(lev);
     }
 
     set_zeta_to_Ztavg(lev);

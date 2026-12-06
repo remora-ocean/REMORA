@@ -64,3 +64,73 @@ The equations for :math:`q` and :math:`\psi` are evolved much like the model tra
 
 The constants :math:`\sigma_k = K_v / K_k` and :math:`\sigma_{\psi} = K_v / K_{\psi}` are also set in the inputs file. The stability coefficients, :math:`S_m` and :math:`S_h` are calculated using either the Galperin, Canuto-A or Canuto-B schemes.
 
+K-Profile Parameterization (KPP)
+--------------------------------
+
+.. warning::
+
+   KPP is experimental. REMORA has the interior mixing of the scheme only, without the surface
+   and bottom boundary layers.
+
+``remora.vertical_mixing_type = kpp`` selects the interior mixing of the K-profile
+parameterization of Large, McWilliams and Doney (1994), as ROMS computes it in ``lmd_vmix.F``.
+At each interior w-level, :math:`K_v` and :math:`K_t` (temperature and salinity) are the sum of
+the contributions below. Each one except internal wave breaking can be turned off in the
+:ref:`inputs file<list-of-parameters-kpp>`. :math:`N^2` is the squared buoyancy frequency. The
+constants are fixed, with the values of ROMS ``mod_scalars.F``. At the bottom and the surface,
+:math:`K_v` and :math:`K_t` keep the background values ``remora.Akv_bak`` and ``remora.Akt_bak``,
+which the vertical mixing does not read.
+
+**Shear instability** depends on the gradient Richardson number
+:math:`Ri = N^2 / (S^2 + 10^{-14})`, where :math:`S^2 = (\partial u/\partial z)^2 +
+(\partial v/\partial z)^2`. With :math:`Ri_0 = 0.7` and :math:`\nu_0 = 10^{-3}` m\ :sup:`2`/s,
+
+.. math::
+    \nu_{sx} = \left[1 - \min\left(1, \frac{\max(Ri, 0)}{Ri_0}\right)^2\right]^3
+               \frac{S^4}{S^4 + 1.6 \times 10^{-9}\,\mathrm{s}^{-4}},
+    \qquad K_v, K_t \mathrel{+}= \nu_0 \nu_{sx}.
+
+The last factor scales the mixing with the magnitude of the shear (Polzin, 1996). By default
+:math:`S^2` is taken from a conservative parabolic spline reconstruction of :math:`u` and :math:`v`
+in each column, with zero shear at the bottom and surface (``remora.kpp_ri_splines``). Otherwise it is a centered difference, and :math:`Ri` can be
+smoothed horizontally, by averaging to cell corners and back, and vertically, by a 1-2-1
+average.
+
+**Internal wave breaking** (Gargett and Holloway, 1984) adds
+:math:`10^{-6}/\sqrt{\max(N^2, 10^{-7})}` to :math:`K_v` and :math:`10^{-7}/\sqrt{\max(N^2,
+10^{-7})}` to :math:`K_t`.
+
+**Double diffusion** depends on the density ratio :math:`R_\rho = \alpha \Delta T / (\beta
+\Delta S)`, where :math:`\Delta T` and :math:`\Delta S` are the differences across the w-level,
+upper minus lower, and :math:`\alpha/\beta` is that of the cell below. Where salt fingers form
+(:math:`R_\rho > 1`, :math:`\Delta S > 0`), with :math:`R_0 = 1.9` and :math:`\nu_f = 10^{-3}`
+m\ :sup:`2`/s,
+
+.. math::
+    \nu_S = \nu_f \left[1 - \left(\frac{\min(R_\rho, R_0) - 1}{R_0 - 1}\right)^2\right]^3,
+    \qquad \nu_T = 0.7\,\nu_S.
+
+In diffusive convection (:math:`0 < R_\rho < 1`, :math:`\Delta S < 0`),
+
+.. math::
+    \nu_T = 1.5 \times 10^{-6} \times 0.909\,
+            \exp\left[4.6 \exp\left(-0.54 \left(R_\rho^{-1} - 1\right)\right)\right],
+    \qquad \nu_S = \begin{cases} 0.15\,R_\rho\,\nu_T & R_\rho < 0.5 \\
+                                 (1.85\,R_\rho - 0.85)\,\nu_T & R_\rho \ge 0.5 \end{cases}
+
+in m\ :sup:`2`/s. :math:`\nu_T` and :math:`\nu_S` are added to the temperature and salinity
+diffusivities.
+
+**Convection** adds, with :math:`N_c^2 = -2 \times 10^{-5}` s\ :sup:`-2` and
+:math:`\nu_c = 0.01` m\ :sup:`2`/s,
+
+.. math::
+    \nu_c \left[1 - \min\left(1, 1 - \frac{\max(N^2, N_c^2)}{N_c^2}\right)^2\right]^3
+
+to :math:`K_v` and :math:`K_t`: nothing in stable stratification, and :math:`\nu_c` where
+:math:`N^2 \le N_c^2`.
+
+REMORA differs from ROMS in one respect: in a periodic direction, the horizontal average of
+:math:`Ri` uses the columns across the periodic boundary, where ROMS copies :math:`Ri` from inside
+the domain at every domain edge.
+

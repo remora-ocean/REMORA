@@ -843,6 +843,9 @@ public:
     amrex::Vector<std::unique_ptr<amrex::MultiFab>> vec_alpha;
     /** \brief Saline contraction coefficient (3D) */
     amrex::Vector<std::unique_ptr<amrex::MultiFab>> vec_beta;
+    /** \brief Ratio of thermal expansion to saline contraction coefficient (3D), for KPP
+     *  double-diffusive mixing */
+    amrex::Vector<std::unique_ptr<amrex::MultiFab>> vec_alfaobeta;
 
     /** \brief Weights for calculating avg1 in 2D advance */
     amrex::Vector<amrex::Real> vec_weight1;
@@ -1101,6 +1104,7 @@ public:
                   const amrex::Array4<amrex::Real      >& bvf,
                   const amrex::Array4<amrex::Real      >& alpha,
                   const amrex::Array4<amrex::Real      >& beta,
+                  const amrex::Array4<amrex::Real      >& alfaobeta,
                   const amrex::Array4<amrex::Real const>& Hz,
                   const amrex::Array4<amrex::Real const>& z_w,
                   const amrex::Array4<amrex::Real const>& z_r,
@@ -1115,6 +1119,7 @@ public:
                   const amrex::Array4<amrex::Real      >& rhoA,
                   const amrex::Array4<amrex::Real      >& rhoS,
                   const amrex::Array4<amrex::Real      >& bvf,
+                  const amrex::Array4<amrex::Real      >& alfaobeta,
                   const amrex::Array4<amrex::Real const>& Hz,
                   const amrex::Array4<amrex::Real const>& z_w,
                   const amrex::Array4<amrex::Real const>& z_r,
@@ -1131,6 +1136,7 @@ public:
                   const amrex::Array4<amrex::Real      >& bvf,
                   const amrex::Array4<amrex::Real      >& alpha,
                   const amrex::Array4<amrex::Real      >& beta,
+                  const amrex::Array4<amrex::Real      >& alfaobeta,
                   const amrex::Array4<amrex::Real const>& Hz,
                   const amrex::Array4<amrex::Real const>& z_w,
                   const amrex::Array4<amrex::Real const>& z_r,
@@ -1469,6 +1475,8 @@ public:
     void init_set_vmix (int lev);
     /** \brief Set vertical mixing coefficients from analytic */
     void set_analytic_vmix (int lev);
+    /** \brief Set vertical mixing coefficients from the KPP interior scheme */
+    void kpp_vmix (int lev);
     /** \brief Initialize GLS variables */
     void init_gls_vmix (int lev, SolverChoice solver_choice);
     /** \brief Prestep for GLS calculation */

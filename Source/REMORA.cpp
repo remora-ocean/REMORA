@@ -1117,6 +1117,12 @@ REMORA::init_set_vmix(int lev) {
         init_gls_vmix(lev, solverChoice);
         // The GLS initialization just sets the multifab to a value, so there's
         // no need to call FillPatch here
+    } else if (solverChoice.vert_mixing_type == VertMixingType::kpp) {
+        // As in ROMS, the background values until the first step computes the coefficients
+        vec_Akv[lev]->setVal(solverChoice.Akv_bak);
+        for (int n = 0; n < NAT; n++) {
+            vec_Akt[lev]->setVal(solverChoice.Akt_bak[n], n, 1);
+        }
     } else {
         Abort("Don't know this vertical mixing type");
     }
