@@ -1119,10 +1119,7 @@ REMORA::init_set_vmix(int lev) {
         // no need to call FillPatch here
     } else if (solverChoice.vert_mixing_type == VertMixingType::kpp) {
         // As in ROMS, the background values until the first step computes the coefficients
-        vec_Akv[lev]->setVal(solverChoice.Akv_bak);
-        for (int n = 0; n < NAT; n++) {
-            vec_Akt[lev]->setVal(solverChoice.Akt_bak[n], n, 1);
-        }
+        set_vmix_background(lev);
     } else {
         Abort("Don't know this vertical mixing type");
     }
@@ -1134,15 +1131,39 @@ REMORA::init_set_vmix(int lev) {
 void
 REMORA::set_analytic_vmix(int lev) {
     BL_PROFILE("REMORA::set_analytic_vmix()");
-    Real time = zero;
+    set_vmix_background(lev);
+    prob->init_analytic_vmix(lev, geom[lev], solverChoice, *this,*vec_Akv[lev], *vec_Akt[lev]);
+    fill_vmix_ghosts(lev);
+}
+
+/**
+ * Set Akv and Akt, ghost cells included, to the background values Akv_bak and Akt_bak.
+ *
+ * @param[in   ] lev    level to operate on
+ */
+void
+REMORA::set_vmix_background (int lev)
+{
     vec_Akv[lev]->setVal(solverChoice.Akv_bak);
     for (int n = 0; n < NAT; n++) {
         vec_Akt[lev]->setVal(solverChoice.Akt_bak[n], n, 1);
     }
-    prob->init_analytic_vmix(lev, geom[lev], solverChoice, *this,*vec_Akv[lev], *vec_Akt[lev]);
-    FillPatch(lev, time, *vec_Akv[lev], GetVecOfPtrs(vec_Akv), zvel_bc(), BdyVars::null,0,true,false);
+}
+
+/**
+ * Fill the ghost cells of Akv and Akt from their valid cells.
+ *
+ * @param[in   ] lev    level to operate on
+ */
+void
+REMORA::fill_vmix_ghosts (int lev)
+{
+    Real time = zero;
+    FillPatch(lev, time, *vec_Akv[lev], GetVecOfPtrs(vec_Akv), zvel_bc(), BdyVars::null,
+              0, true, false);
     for (int n = 0; n < NAT; n++) {
-        FillPatch(lev, time, *vec_Akt[lev], GetVecOfPtrs(vec_Akt), zvel_bc(), BdyVars::null,n,false,false);
+        FillPatch(lev, time, *vec_Akt[lev], GetVecOfPtrs(vec_Akt), zvel_bc(), BdyVars::null,
+                  n, false, false);
     }
 }
 

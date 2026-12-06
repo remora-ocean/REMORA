@@ -39,7 +39,8 @@ REMORA::rho_eos (const Box& bx,
     if (solverChoice.eos_type == EOSType::linear) {
         lin_eos(bx, state, rho, rhoA, rhoS, bvf, alfaobeta, Hz, z_w, z_r, h, mskr, N);
     } else if (solverChoice.eos_type == EOSType::nonlinear) {
-        nonlin_eos(bx, state, rho, rhoA, rhoS, bvf, alpha, beta, alfaobeta, Hz, z_w, z_r, h, mskr, N);
+        nonlin_eos(bx, state, rho, rhoA, rhoS, bvf, alpha, beta, alfaobeta, Hz, z_w, z_r, h, mskr,
+                   N);
     } else {
         Abort("Unknown EOS type in rho_eos");
     }

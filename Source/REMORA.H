@@ -1475,6 +1475,10 @@ public:
     void init_set_vmix (int lev);
     /** \brief Set vertical mixing coefficients from analytic */
     void set_analytic_vmix (int lev);
+    /** \brief Set Akv and Akt to their background values */
+    void set_vmix_background (int lev);
+    /** \brief Fill the ghost cells of Akv and Akt */
+    void fill_vmix_ghosts (int lev);
     /** \brief Set vertical mixing coefficients from the KPP interior scheme */
     void kpp_vmix (int lev);
     /** \brief Initialize GLS variables */

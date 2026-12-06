@@ -201,9 +201,5 @@ REMORA::kpp_vmix (int lev)
     }
 
     // Copies into the ghost cells outside non-periodic domain edges, as ROMS does
-    Real time = zero;
-    FillPatch(lev, time, *vec_Akv[lev], GetVecOfPtrs(vec_Akv), zvel_bc(), BdyVars::null,0,true,false);
-    for (int n = 0; n < NAT; n++) {
-        FillPatch(lev, time, *vec_Akt[lev], GetVecOfPtrs(vec_Akt), zvel_bc(), BdyVars::null,n,false,false);
-    }
+    fill_vmix_ghosts(lev);
 }

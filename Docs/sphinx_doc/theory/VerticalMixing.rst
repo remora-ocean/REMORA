@@ -130,7 +130,11 @@ diffusivities.
 to :math:`K_v` and :math:`K_t`: nothing in stable stratification, and :math:`\nu_c` where
 :math:`N^2 \le N_c^2`.
 
-REMORA differs from ROMS in one respect: in a periodic direction, the horizontal average of
-:math:`Ri` uses the columns across the periodic boundary, where ROMS copies :math:`Ri` from inside
-the domain at every domain edge.
+REMORA differs from ROMS in two respects:
+
+- In a periodic direction, the horizontal average of :math:`Ri` uses the columns across the
+  periodic boundary, where ROMS copies :math:`Ri` from inside the domain at every domain edge.
+- ROMS computes :math:`\alpha/\beta` only with the KPP boundary layers or bulk fluxes, so with
+  interior mixing alone and no bulk fluxes its double diffusion has no effect. REMORA computes
+  :math:`\alpha/\beta` whenever double diffusion is on.
 

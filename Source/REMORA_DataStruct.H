@@ -871,8 +871,8 @@ struct SolverChoice {
                              "remora.kpp_ri_splines = false");
             }
             amrex::Print() << "WARNING: remora.vertical_mixing_type = kpp is EXPERIMENTAL. "
-                           << "It has interior mixing only: no surface or bottom boundary "
-                           << "layer yet." << std::endl;
+                           << "It has interior mixing only, without the surface and bottom "
+                           << "boundary layers." << std::endl;
         }
 
         // Read and compute inverse nudging coeffs from inputs given in days,
