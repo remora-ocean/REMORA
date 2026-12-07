@@ -4,7 +4,8 @@
  * fine point must get the profile's value there. Positions are in coarse cell widths. A
  * cell-centered strip runs over coarse cells -1..n and fine cells -1..r*n, with centers at
  * c + 0.5 and (f + 0.5)/r. A nodal strip runs over coarse nodes 0..n and fine nodes 0..r*n,
- * at c and f/r. These are the extents of the boundary strips.
+ * at c and f/r. These are the extents of the boundary strips. A clamped value placed across
+ * the boundary must likewise reproduce the profile at the fine ghost-cell center.
  */
 #include "REMORA_BoundaryInterpMath.H"
 
@@ -46,6 +47,18 @@ int main ()
             amrex::Real w;
             boundary_interp::nodal_weight(f, r, c, w);
             check("nodal", r, f, c, w, 0, 0.0, profile(static_cast<double>(f) / r));
+        }
+
+        // Across the boundary, measured from the face: the clamped value lies at the level-0
+        // ghost-cell center, -1/2; the fine ghost-cell center is at -1/(2r) and the first fine
+        // interior center at +1/(2r)
+        const double w = boundary_interp::clamped_ghost_interior_weight(r);
+        const double ghost = (1.0 - w) * profile(-0.5) + w * profile(0.5 / r);
+        const double expected = profile(-0.5 / r);
+        if (!(w >= 0 && w < 1) || std::abs(ghost - expected) > tol) {
+            std::printf("clamped ghost, r = %d: weight %g, value %.17g, expected %.17g\n",
+                        r, w, ghost, expected);
+            ++failures;
         }
     }
     std::printf("Boundary interpolation: %d failures\n", failures);
