@@ -200,16 +200,19 @@ previous one.
 Differences from ROMS
 ~~~~~~~~~~~~~~~~~~~~~
 
-REMORA differs from ROMS in these respects:
+REMORA fixes two suspected ROMS bugs:
 
 - ROMS gives the nonlocal salinity flux the opposite sign of the temperature flux, so under
   convection it carries the surface salt flux upward. REMORA gives both the sign of Large et al.
   (1994), which carries the flux downward.
+- ROMS filters :math:`h` in place, so a tile can read a neighbour's already filtered values.
+  REMORA filters a copy, so the result does not depend on the tiling.
+
+REMORA also differs from ROMS by design:
+
 - ROMS switches the nonlocal flux on or off at each level by the sign of the buoyancy flux at
   that level, so it can jump inside the layer. REMORA switches it for the whole layer by the
   sign of :math:`B_f(h)`.
-- ROMS filters :math:`h` in place, so a tile can read a neighbour's already filtered values.
-  REMORA filters a copy, so the result does not depend on the tiling.
 - In a periodic direction, the horizontal average of :math:`Ri` uses the columns across the
   periodic boundary, where ROMS copies :math:`Ri` from inside the domain at every domain edge.
 - ROMS computes :math:`\alpha/\beta` only with the KPP boundary layers or bulk fluxes, so with

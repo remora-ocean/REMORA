@@ -152,6 +152,12 @@ REMORA::lin_eos (const Box& bx,
     {
         bvf(i,j,k) = -gorho0 * (rho(i,j,k)-rho(i,j,k-1)) / (z_r(i,j,k)-z_r(i,j,k-1));
     });
+    // Zero at the bottom and surface, as in ROMS; the KPP surface layer reads the bottom value
+    ParallelFor(makeSlab(bx,2,0), [=] AMREX_GPU_DEVICE (int i, int j, int)
+    {
+        bvf(i,j,0) = Real(0.0);
+        bvf(i,j,N+1) = Real(0.0);
+    });
 
     if (alfaobeta) {
         // As in ROMS, the ratio is Tcoef when Scoef is zero

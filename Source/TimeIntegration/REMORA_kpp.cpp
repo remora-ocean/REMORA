@@ -52,7 +52,8 @@ REMORA::kpp_vmix (int lev)
 
         const Box bx = mfi.tilebox();
         const Box bx2d = makeSlab(bx, 2, 0);
-        // The interior w-levels; the coefficients at the bottom (0) and surface (N+1) are not set
+        // The interior w-levels; the coefficients at the bottom (0) and surface (N+1) are zeroed
+        // below
         const Box wbx(IntVect(bx.smallEnd(0), bx.smallEnd(1), 1),
                       IntVect(bx.bigEnd(0), bx.bigEnd(1), N));
 
