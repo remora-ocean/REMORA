@@ -894,6 +894,30 @@ remora.is_periodic = 1 1 0
 # type=string; method=queryAdd
 remora.jerlov_type = I
 
+# Convective mixing where the water column is statically unstable (ROMS ``LMD_CONVEC``)
+# type=bool; method=queryAdd
+remora.kpp_convec = <UNKNOWN_DEFAULT>
+
+# Double-diffusive mixing (ROMS ``LMD_DDMIX``)
+# type=bool; method=queryAdd
+remora.kpp_ddmix = <UNKNOWN_DEFAULT>
+
+# Average the Richardson number horizontally (ROMS ``RI_HORAVG``). Needs ``kpp_ri_splines = false``.
+# type=bool; method=queryAdd
+remora.kpp_ri_horavg = <UNKNOWN_DEFAULT>
+
+# Shear in the Richardson number from splines (ROMS ``RI_SPLINES``), or from centered differences if false
+# type=bool; method=queryAdd
+remora.kpp_ri_splines = <UNKNOWN_DEFAULT>
+
+# Average the Richardson number vertically (ROMS ``RI_VERAVG``). Needs ``kpp_ri_splines = false``.
+# type=bool; method=queryAdd
+remora.kpp_ri_veravg = <UNKNOWN_DEFAULT>
+
+# Shear-instability mixing (ROMS ``LMD_RIMIX``)
+# type=bool; method=queryAdd
+remora.kpp_rimix = <UNKNOWN_DEFAULT>
+
 # How boxes are assigned to ranks
 # type=string; method=queryAdd
 remora.load_balance = <UNKNOWN_DEFAULT>
@@ -1338,7 +1362,7 @@ remora.uwind = <UNKNOWN_DEFAULT>
 # type=int; method=queryAdd
 remora.v = 0
 
-# Vertical mixing type. ``analytic`` function is specified in ``prob.cpp``.
+# Vertical mixing type. ``analytic`` function is specified in ``prob.cpp``. ``kpp`` is experimental; see :ref:`sec:VerticalMixing`.
 # type=string; method=queryAdd
 remora.vertical_mixing_type = analytic
 
