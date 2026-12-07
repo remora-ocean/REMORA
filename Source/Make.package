@@ -8,6 +8,7 @@ CEXE_headers += REMORA_DataStruct.H
 CEXE_headers += REMORA_Constants.H
 CEXE_sources += REMORA_Tagging.cpp
 CEXE_sources += REMORA_SumIQ.cpp
+CEXE_sources += REMORA_Coupling.cpp
 
 CEXE_sources += REMORA_Derive.cpp
 CEXE_headers += REMORA_Derive.H
