@@ -28,6 +28,9 @@ Cases:
   refined step rather than of boxes that do not divide among the ranks (with ratio 3 the
   fine box count is a multiple of 9). With `-N` it is also profiled
   (`runs/gpu_upwnest_4gpu_<label>_nsys`).
+- `upw<NX>x<NY>x<NZ>` (with `-z`): a size scan, one Upwelling case per size, each with the
+  boxes and time-step rule of `upwelling` and the same CPU configurations and GPU node;
+  see [Size scan](#size-scan).
 - `gulf` (with `-g`): `inputs/gulf_perf.in`, the nested Gulf Stream toy case of
   `Exec/GulfRefinementTest` with level 1 active, two-way coupling and NetCDF grid and
   initial data; it needs the `GS_toy*.nc` files from the REMORA-data repository.
@@ -85,4 +88,57 @@ Any number of revisions can be compared: `-r "base:c8bc0b8 p1:perf-phase1-omp p2
 builds each (the first is the baseline the others are compared with) and
 runs them back to back in every configuration; `-b`/`-n` are the two-revision shorthand,
 defaulting to the merge base with `upstream/development` and `HEAD`. `-S` builds without
-submitting; the job scripts are left in the work directory.
+submitting; the job scripts are left in the work directory. `-D` writes the inputs and job
+scripts without building or submitting, to check what a set of options would run.
+
+## Size scan
+
+`-z "NXxNYxNZ ..."` adds one Upwelling case per grid size to both jobs, named
+`upw<NX>x<NY>x<NZ>`, so one job pair compares a CPU node with a GPU node over a range of
+sizes, for instance to find where four A100s are fully loaded:
+
+```
+Tests/perf/perlmutter_phase1.sh -A m1234 -q regular -c "128x1 64x2" \
+    -z "1024x2048x40 2048x2048x40 2048x3072x40"
+```
+
+Every size runs every revision in every CPU configuration (`-c`) and on the GPU node, with
+128x128 boxes on CPU, 256x256 on GPU and the time step of `upwelling` for its `NX`, and is
+checked with `fcompare` like the other cases. The scan adds to the other cases (`-s`, `-m`,
+`-g`), which run as before. NX and NY must be multiples of 8 (`amr.blocking_factor`). The
+script warns when a size gives a GPU box count that is not a multiple of 4, so the GPUs
+would carry unequal loads; when a size needs more than 32 GB per GPU, at about 450 bytes
+per cell (the growth of a CPU run's resident memory with the grid), since Perlmutter's
+A100s have 40 GB (4096x4096x40 needs about 75 GB, 2048x4096x40 about 37 GB); and when
+`80000/NY` is well below `41000/NX`, since the time step is set from the x spacing alone.
+
+Before building, the script prints a rough time for each job: each run costs a fixed 15 s
+(CPU) or 30 s plus 0.15 s per step (GPU), plus 2.5e-8 s (CPU) or 5e-9 s (GPU) per cell and
+step, plus writing a plotfile of 40 bytes per cell at 2 GB/s; each `fcompare` reads two
+plotfiles at 1 GB/s. The rates are padded from earlier runs of this script; the Gulf case
+and `-N` profiles are not counted. In the debug queue it warns when a job may exceed 25
+minutes (the queue's limit is 30); with another QOS (`-q regular`) the job's time limit is
+twice the estimate, at least 30 minutes. It also prints the plotfile volume: a
+4096x4096x40 plotfile is 27 GB, and every run writes one.
+
+With scan runs present, `summarize.py` adds a column per revision to the main table, `s/cs`,
+the `Evolve` seconds per cell and step (cells from `remora.n_cell` in the case's inputs,
+steps from the `Coarse STEP n ends.` lines of the log; `--` for the multilevel `upwnest`
+and `gulf`), and prints one table per revision for the single-level cases (`upwelling` and
+the scan sizes), smallest first (illustrative
+numbers):
+
+```
+size scan, revision base: Evolve s; CPU = fastest of the CPU configurations
+case              Mcells steps       CPU  config       GPU CPU/GPU  GPU s/cs  GPU MiB
+upwelling           21.0    10      4.32   128x1      2.04    2.12  9.72e-09     1800
+upw1024x2048x40     83.9    10     17.27   128x1      4.55    3.79  5.43e-09     7200
+```
+
+`CPU` is the fastest CPU configuration of that revision (named under `config`), `GPU` the
+GPU node's time and `CPU/GPU` their ratio, the node-for-node speed-up. The GPU is loaded
+once `GPU s/cs` stops falling as the size grows. `GPU MiB` is the peak device memory in use
+on the busiest rank: the `[The Arena] max space (MB) used` line AMReX prints at the end of
+a GPU run (the `allocated` line shows the arena's preallocated pool, three quarters of the
+device, and is not a measure of use). The table gives the memory that a size needs, so it
+tells how much further a scan can grow on 40 GB A100s.
