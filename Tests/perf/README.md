@@ -89,7 +89,11 @@ builds each (the first is the baseline the others are compared with) and
 runs them back to back in every configuration; `-b`/`-n` are the two-revision shorthand,
 defaulting to the merge base with `upstream/development` and `HEAD`. `-S` builds without
 submitting; the job scripts are left in the work directory. `-D` writes the inputs and job
-scripts without building or submitting, to check what a set of options would run.
+scripts and prints the estimates and warnings, to check what a set of options would run. It
+does not build, submit, load modules or fetch: revisions are resolved from local refs
+(branch names from local branches, the default baseline from the local
+`upstream/development` or `origin/development`), which may be older than the remotes, so
+the revisions it prints can differ from those a real run would build.
 
 ## Size scan
 
@@ -105,40 +109,72 @@ Tests/perf/perlmutter_phase1.sh -A m1234 -q regular -c "128x1 64x2" \
 Every size runs every revision in every CPU configuration (`-c`) and on the GPU node, with
 128x128 boxes on CPU, 256x256 on GPU and the time step of `upwelling` for its `NX`, and is
 checked with `fcompare` like the other cases. The scan adds to the other cases (`-s`, `-m`,
-`-g`), which run as before. NX and NY must be multiples of 8 (`amr.blocking_factor`). The
-script warns when a size gives a GPU box count that is not a multiple of 4, so the GPUs
-would carry unequal loads; when a size needs more than 32 GB per GPU, at about 450 bytes
-per cell (the growth of a CPU run's resident memory with the grid), since Perlmutter's
-A100s have 40 GB (4096x4096x40 needs about 75 GB, 2048x4096x40 about 37 GB); and when
-`80000/NY` is well below `41000/NX`, since the time step is set from the x spacing alone.
+`-g`), which run as before. Sizes are positive integers of at most six digits without
+leading zeros, and NX and NY must be multiples of 8 (`amr.blocking_factor`); any bad size
+stops the script before it writes anything. The script warns when a size:
 
-Before building, the script prints a rough time for each job: each run costs a fixed 15 s
-(CPU) or 30 s plus 0.15 s per step (GPU), plus 2.5e-8 s (CPU) or 5e-9 s (GPU) per cell and
-step, plus writing a plotfile of 40 bytes per cell at 2 GB/s; each `fcompare` reads two
-plotfiles at 1 GB/s. The rates are padded from earlier runs of this script; the Gulf case
-and `-N` profiles are not counted. In the debug queue it warns when a job may exceed 25
-minutes (the queue's limit is 30); with another QOS (`-q regular`) the job's time limit is
-twice the estimate, at least 30 minutes. It also prints the plotfile volume: a
-4096x4096x40 plotfile is 27 GB, and every run writes one.
+- gives a GPU box count that is not a multiple of 4, so the GPUs carry unequal loads;
+- needs more than 32 GB on the GPU with the most boxes, at about 450 bytes per cell (the
+  growth of a CPU run's resident memory with the grid): Perlmutter's standard A100s have
+  40 GB, its 80 GB nodes (`-C gpu&hbm80g`, not set by the script) twice that.
+  4096x4096x40 needs about 75 GB per GPU and 2048x4096x40 about 38 GB;
+- has `80000/NY` well below `41000/NX`, since the time step is set from the x spacing alone.
 
-With scan runs present, `summarize.py` adds a column per revision to the main table, `s/cs`,
-the `Evolve` seconds per cell and step (cells from `remora.n_cell` in the case's inputs,
-steps from the `Coarse STEP n ends.` lines of the log; `--` for the multilevel `upwnest`
-and `gulf`), and prints one table per revision for the single-level cases (`upwelling` and
-the scan sizes), smallest first (illustrative
-numbers):
+A scan case's plotfiles are deleted once `fcompare` has compared them (at the end of each
+case and configuration); the other cases keep theirs. Every run writes two plotfiles,
+`plt00000` at initialization and the last one, each of 65 bytes per cell (five
+cell-centred fields and a three-component nodal displacement): 16 GB per run at
+2048x3072x40.
+
+Before building, the script prints a rough time for each job, the plotfile volume it
+writes, the most it holds on disk at once and what it keeps, and warns above 1 TB on
+disk. The estimate assumes:
+
+- a run costs a fixed 15 s (CPU) or 30 s plus 0.15 s per step (GPU), plus 3e-8 s (CPU node)
+  or 8e-9 s (GPU node) per cell and step, plus writing its two plotfiles at 2 GB/s. The
+  per-cell rates are about 1.6 times those measured with this script (10 steps of
+  1024x2048x40 with GLS: 1.9e-8 s on a CPU node, 4.8e-9 s on four A100s);
+- a CPU configuration that leaves cores idle is slower in proportion: ranks without a box,
+  fewer than 128 cores in use (`-c "8x1"`), or more threads than a rank has boxes when
+  untiled (`-T none`). A GPU run is set by the GPU with the most boxes;
+- every CPU variant (each revision, the baseline's `_j16`, each `-T` tile size) runs in
+  every configuration, and each run but the baseline's is compared by `fcompare`, which
+  reads two plotfiles at 1 GB/s;
+- the Gulf case and the `-N` profiles are not counted.
+
+In the debug queue an estimate above 25 minutes (the queue allows 30) is an error, since
+the job would be killed part way; `-f` submits it anyway. With another QOS (`-q regular`)
+the job's time limit is twice the estimate, at least 30 minutes and at most the 48 hours
+of Perlmutter's regular queue, with a warning when the estimate itself exceeds 48 hours.
+
+`REMORA::Evolve()` includes the last plotfile write, which takes seconds at these sizes
+and does not scale like the time step. With scan runs present, `summarize.py` therefore
+takes it out of its per-cell figures: it subtracts one call's share of the inclusive
+`REMORA::WritePlotFile()` time (its total divided by its call count). That region covers
+both plotfiles, the one at initialization outside `Evolve` and the last one inside, which
+have the same size, so one call's share approximates the write inside `Evolve`. The
+main table keeps its `Evolve` columns as they are, since every revision writes the same
+plotfile, and adds a column per revision, `s/cs-plt`, the seconds per cell and step less
+that write (cells from `remora.n_cell` in the case's inputs, steps from the `Coarse STEP
+n ends.` lines of the log; `--` for the multilevel `upwnest` and `gulf`). It then prints
+one table per revision (tile variants are left out) for the single-level cases
+(`upwelling` and the scan sizes), in order of size. The numbers below are illustrative:
 
 ```
-size scan, revision base: Evolve s; CPU = fastest of the CPU configurations
-case              Mcells steps       CPU  config       GPU CPU/GPU  GPU s/cs  GPU MiB
-upwelling           21.0    10      4.32   128x1      2.04    2.12  9.72e-09     1800
-upw1024x2048x40     83.9    10     17.27   128x1      4.55    3.79  5.43e-09     7200
+size scan, revision base: Evolve s less the last plotfile write; CPU = fastest of the CPU configurations
+case              Mcells steps   CPU-plt  config   GPU-plt CPU/GPU GPU s/cs-plt  GPU MiB
+upwelling           21.0    10      4.32   128x1      2.04    2.12     9.72e-09     1800
+upw1024x2048x40     83.9    10     17.27  128x1!      4.55    3.79     5.43e-09     7200
+! cpu upw1024x2048x40 64x2 base: stopped after 5 of 10 steps
 ```
 
-`CPU` is the fastest CPU configuration of that revision (named under `config`), `GPU` the
-GPU node's time and `CPU/GPU` their ratio, the node-for-node speed-up. The GPU is loaded
-once `GPU s/cs` stops falling as the size grows. `GPU MiB` is the peak device memory in use
-on the busiest rank: the `[The Arena] max space (MB) used` line AMReX prints at the end of
-a GPU run (the `allocated` line shows the arena's preallocated pool, three quarters of the
-device, and is not a measure of use). The table gives the memory that a size needs, so it
-tells how much further a scan can grow on 40 GB A100s.
+`CPU-plt` is the fastest complete CPU configuration of that revision (named under
+`config`), `GPU-plt` the GPU node's time and `CPU/GPU` their ratio, the node-for-node
+speed-up. A run that failed (no TinyProfiler table) or stopped before `remora.max_step` is
+left out of the choice; a `!` after the configuration and a note under the table name it,
+and a failed GPU run shows `failed`. The GPU is loaded once `GPU s/cs-plt` stops falling as
+the size grows. `GPU MiB` is the peak device memory in use on the busiest rank: the `[The
+Arena] max space (MB) used` line AMReX prints at the end of a GPU run (the `allocated` line
+shows the arena's preallocated pool, three quarters of the device, and is not a measure of
+use). The table gives the memory that a size needs, so it tells how much further a scan can
+grow on 40 GB A100s.

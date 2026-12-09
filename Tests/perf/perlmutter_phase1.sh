@@ -27,6 +27,10 @@
 #                  per size named upw<NX>x<NY>x<NZ>, with the boxes and time step of the
 #                  upwelling case; the summary adds a CPU-versus-GPU table by size, e.g.
 #                  -z "1024x2048x40 2048x2048x40 2048x3072x40"            []
+#                  The script estimates each job's time and plotfile volume first: in the
+#                  debug queue a job estimated over 25 minutes is an error (-f overrides),
+#                  with another QOS the time limit is twice the estimate (at most 48 h).
+#                  A scan case's plotfiles are deleted once fcompare has read them.
 #   -t steps       steps per run                            [10]
 #   -c "RxT ..."   CPU ranks x threads configurations        ["128x1 64x2 32x4"]
 #   -T "spec ..."  extra CPU tile sizes for every revision      []
@@ -37,7 +41,9 @@
 #   -q qos         Slurm QOS                                [debug]
 #   -j n           make -j                                  [16]
 #   -S             build only, do not submit
-#   -D             write the inputs and job scripts only: no build, no submit
+#   -D             write the inputs and job scripts only: no build, no submit, no fetch
+#                  (revisions are resolved from local refs, which may be stale)
+#   -f             submit a scan whose estimate exceeds the debug queue's limit
 #
 # Each job runs every revision back to back on the same node(s), one configuration at a
 # time, so they always share hardware. CPU jobs sweep ranks x threads on one 128-core node;
@@ -51,14 +57,14 @@ set -euo pipefail
 
 ACCOUNT=""; ARCH=both; REVS=""; BASE=""; NEW=""; WORK=""; GULF=""; SIZE="512 1024 40"
 NSTEP=10; QOS=debug; JOBS=16; SUBMIT=1; CPU_CFGS="128x1 64x2 32x4"; TILES=""; FPCONTRACT=off
-XINPUTS=""; NSYS=0; BUILD=""; NEST=""; SCAN=""; DRYRUN=0
-while getopts "A:a:r:b:n:w:g:s:m:z:t:q:j:SDc:T:F:x:NB:" opt; do
+XINPUTS=""; NSYS=0; BUILD=""; NEST=""; SCAN=""; DRYRUN=0; FORCE=0
+while getopts "A:a:r:b:n:w:g:s:m:z:t:q:j:SDfc:T:F:x:NB:" opt; do
     case $opt in
         A) ACCOUNT=$OPTARG;; a) ARCH=$OPTARG;; r) REVS=$OPTARG;; b) BASE=$OPTARG;; n) NEW=$OPTARG;;
         w) WORK=$OPTARG;; g) GULF=$OPTARG;; s) SIZE=$OPTARG;; m) NEST=$OPTARG;; t) NSTEP=$OPTARG;;
         q) QOS=$OPTARG;; j) JOBS=$OPTARG;; S) SUBMIT=0;; c) CPU_CFGS=$OPTARG;; T) TILES=$OPTARG;;
         F) FPCONTRACT=$OPTARG;; x) XINPUTS=$OPTARG;; N) NSYS=1;; B) BUILD=$OPTARG;;
-        z) SCAN=$OPTARG;; D) DRYRUN=1; SUBMIT=0;;
+        z) SCAN=$OPTARG;; D) DRYRUN=1; SUBMIT=0;; f) FORCE=1;;
         *) echo "unknown option"; exit 1;;
     esac
 done
@@ -88,7 +94,8 @@ resolve_ref () {   # resolve_ref <ref> -> commit SHA
     if [[ $ref =~ ^[0-9a-f]{7,40}$ ]] || git -C "$REPO" rev-parse --verify -q "refs/tags/$ref" > /dev/null 2>&1; then
         git -C "$REPO" rev-parse --verify -q "$ref^{commit}" && return
     fi
-    for remote in upstream origin; do
+    # -D resolves every revision locally, without fetching
+    [ $DRYRUN = 1 ] || for remote in upstream origin; do
         git -C "$REPO" remote get-url $remote > /dev/null 2>&1 || continue
         git -C "$REPO" fetch -q $remote "$ref" 2>/dev/null || continue
         sha=$(git -C "$REPO" rev-parse --verify -q 'FETCH_HEAD^{commit}') || continue
@@ -107,7 +114,9 @@ if [ -z "$REVS" ]; then
         # The merge base with development, from a fresh fetch: a stale remote-tracking
         # branch would silently pick a months-old baseline.
         for remote in upstream origin; do
-            if git -C "$REPO" remote get-url $remote > /dev/null 2>&1; then
+            if [ $DRYRUN = 1 ]; then   # the local remote-tracking branch, which may be stale
+                BASE=$(git -C "$REPO" merge-base HEAD "$remote/development" 2>/dev/null) && break
+            elif git -C "$REPO" remote get-url $remote > /dev/null 2>&1; then
                 git -C "$REPO" fetch -q $remote development 2>/dev/null \
                     && BASE=$(git -C "$REPO" merge-base HEAD FETCH_HEAD) && break
             fi
@@ -136,71 +145,117 @@ if [ -n "$GULF" ]; then
     ls "$GULF"/GS_toyGrd_lev0_v1.3.nc "$GULF"/GS_toyIni_lev0_v1.3.nc > /dev/null \
         || { echo "-g: $GULF has no GS_toy*.nc files"; exit 1; }
 fi
-# -z: one case upw<NX>x<NY>x<NZ> per size
-SCAN_CASES=""
-for size in $SCAN; do
-    [[ $size =~ ^([0-9]+)x([0-9]+)x([0-9]+)$ ]] || { echo "-z: bad size $size (want NXxNYxNZ)"; exit 1; }
-    nx=${BASH_REMATCH[1]}; ny=${BASH_REMATCH[2]}
+# -z: one case upw<NX>x<NY>x<NZ> per size. Every size is checked here, before anything is
+# written or built. The sizes are split with read, so a * in -z is not expanded as a glob.
+SCAN_CASES=""; SCAN_SIZES=()
+read -ra SCAN_SIZES <<< "$SCAN"
+for size in "${SCAN_SIZES[@]}"; do
+    [[ $size =~ ^([1-9][0-9]{0,5})x([1-9][0-9]{0,5})x([1-9][0-9]{0,5})$ ]] \
+        || { echo "-z: bad size '$size': want NXxNYxNZ, positive integers of at most 6 digits without leading zeros"; exit 1; }
+    nx=$((10#${BASH_REMATCH[1]})); ny=$((10#${BASH_REMATCH[2]})); nz=$((10#${BASH_REMATCH[3]}))
     { [ $((nx % 8)) = 0 ] && [ $((ny % 8)) = 0 ]; } \
         || { echo "-z: $size: NX and NY must be multiples of amr.blocking_factor = 8"; exit 1; }
     case " $SCAN_CASES " in *" upw$size "*) echo "-z: $size is listed twice"; exit 1;; esac
     SCAN_CASES="${SCAN_CASES:+$SCAN_CASES }upw$size"
-    # AMReX cuts each direction into ceil(N/256) boxes
+    # AMReX cuts each direction into ceil(N/256) boxes of near-equal size
     nbox=$(( ((nx + 255) / 256) * ((ny + 255) / 256) ))
     [ $((nbox % 4)) = 0 ] \
         || echo "warning: -z $size makes $nbox GPU boxes, which do not divide evenly over 4 GPUs"
-    # Upwelling holds about 450 bytes per cell (the growth of a CPU run's resident memory
-    # with the grid); Perlmutter's A100s have 40 GB, of which 32 GB is a safe working limit
-    gb=$(( nx * ny * ${BASH_REMATCH[3]} / 4 * 450 / 1000000000 ))
-    [ $gb -le 32 ] \
-        || echo "warning: -z $size needs about $gb GB per GPU, more than the 32 GB that fit safely on a 40 GB A100"
+    # Upwelling holds about 450 bytes per cell (the growth of a CPU run's resident memory with
+    # the grid). The busiest GPU holds ceil(nbox/4) boxes. Perlmutter's standard A100s have
+    # 40 GB, of which 32 GB is taken as a safe working limit; its 80 GB nodes double that.
+    awk -v c=$((nx * ny * nz)) -v nb=$nbox -v sz=$size 'BEGIN {
+        mb = int((nb + 3) / 4); gb = 450 * c / nb * mb / 1e9
+        if (gb > 32) printf "warning: -z %s needs about %.0f GB on the busiest GPU (%d of %d boxes), more than the 32 GB that fit safely on a 40 GB A100%s\n", sz, gb, mb, nb, (gb <= 64 ? "; the 80 GB A100 nodes (-C gpu&hbm80g) would hold it" : "")
+    }'
     # fill sets dt from dx = 41000/NX alone, assuming dy = 80000/NY is about as large
     [ $((800000 * nx)) -ge $((9 * 41000 * ny)) ] \
         || echo "warning: -z $size has dy = 80000/$ny m well below dx = 41000/$nx m, so the time step set from dx may be unstable"
 done
 
-# A rough job time for a scan, so a scan that cannot finish in the debug queue's 30 minutes
-# is caught before it is submitted. Each run costs a fixed start-up (launch, initialization,
-# plotfile write) plus a cost per cell and step; each fcompare reads two plotfiles serially.
-# The rates are padded from runs of this script on Perlmutter, where 10 steps of
-# 1024x2048x40 with GLS took about 16 s of Evolve on a CPU node and 4 s on four A100s.
+# A rough job time and plotfile volume for a scan, so a scan that cannot finish in its queue
+# is caught before it is built. Assumed costs:
+# - a run: a fixed 15 s (CPU) or 30 s plus 0.15 s per step (GPU) for launch and set-up, plus
+#   3e-8 s (CPU node) or 8e-9 s (GPU node) per cell and step, plus writing two plotfiles
+#   (plt00000 at initialization and the last one) at 2 GB/s. The per-cell rates are about
+#   1.6 times those measured: 10 steps of 1024x2048x40 with GLS took 16 s of Evolve on a CPU
+#   node (1.9e-8 s) and 4 s on four A100s (4.8e-9 s).
+# - a CPU run whose configuration leaves cores idle is slower in proportion: ranks with no
+#   box, fewer than 128 cores in use, or threads beyond a rank's box count when untiled (-T
+#   none). A GPU run is set by the busiest GPU's box count.
+# - every CPU variant (each revision, the baseline's _j16, each -T tile size) runs in every
+#   -c configuration; each run but the baseline's is compared with fcompare, which reads two
+#   plotfiles at 1 GB/s.
+# - a plotfile holds 65 bytes per cell (5 cell-centred fields and a 3-component nodal
+#   displacement, 8 bytes each). A scan case's plotfiles are deleted once compared; the other
+#   cases' are kept.
 # The Gulf case and the -N profiles are not counted.
-cells_of () { local nx ny nz; read -r nx ny nz <<< "$1"; echo $((nx * ny * nz)); }
-est_minutes () {   # est_minutes <cpu|gpu> -> "<minutes> <GB of plotfiles>" for that job
-    local arch=$1 nvar ncfg=1 specs size
-    if [ $arch = cpu ]; then
-        nvar=$(wc -w <<< "$CPU_VARIANTS"); ncfg=$(wc -w <<< "$CPU_CFGS")
-    else
-        nvar=$(wc -w <<< "$GPU_VARIANTS")
+est_job () {   # est_job <cpu|gpu> -> "<minutes> <GB written> <GB at most on disk> <GB kept>"
+    local arch=$1 specs="" tiles="" cfgs="1x1" t c nx ny nz
+    # cases as cells:cell-steps per cell and step:CPU boxes:GPU boxes:kept
+    read -r nx ny nz <<< "$SIZE"
+    specs="$((nx * ny * nz)):1:$(( ((nx+127)/128) * ((ny+127)/128) )):$(( ((nx+255)/256) * ((ny+255)/256) )):1"
+    if [ -n "$NEST" ]; then   # level 1 has as many cells and boxes as level 0 and 2 substeps
+        read -r nx ny nz <<< "$NEST"
+        specs="$specs $((2 * nx * ny * nz)):1.5:$(( 2 * ((nx+63)/64) * ((ny+63)/64) )):$(( 2 * ((nx+255)/256) * ((ny+255)/256) )):1"
     fi
-    # cells:cell-steps per cell and step; upwnest's level 1 has as many cells as its coarse
-    # level and takes 2 substeps
-    specs="$(cells_of "$SIZE"):1"
-    [ -z "$NEST" ] || specs="$specs $((2 * $(cells_of "$NEST"))):1.5"
-    for size in $SCAN; do specs="$specs $(cells_of "${size//x/ }"):1"; done
-    awk -v arch=$arch -v nvar=$nvar -v ncfg=$ncfg -v nstep=$NSTEP -v specs="$specs" 'BEGIN {
-        n = split(specs, s, " ")
-        for (i = 1; i <= n; i++) {
-            split(s[i], f, ":"); cs = f[1] * f[2] * nstep; bytes = f[1] * 5 * 8
-            if (arch == "cpu") run = 15 + 2.5e-8 * cs + bytes / 2e9
-            else               run = 30 + 0.15 * nstep + 5e-9 * cs + bytes / 2e9
-            t += ncfg * (nvar * run + (nvar - 1) * 2 * bytes / 1e9)
-            gb += ncfg * nvar * bytes / 1e9
+    for c in $SCAN_CASES; do
+        read -r nx ny nz <<< "${c//[upwx]/ }"
+        specs="$specs $((nx * ny * nz)):1:$(( ((nx+127)/128) * ((ny+127)/128) )):$(( ((nx+255)/256) * ((ny+255)/256) )):0"
+    done
+    if [ $arch = cpu ]; then
+        cfgs=${CPU_CFGS//x/:}
+        for t in $CPU_VARIANTS; do
+            case ${t##*:} in 1024000_1024000_1024000) tiles="$tiles 0";; *) tiles="$tiles 1";; esac
+        done
+    else
+        for t in $GPU_VARIANTS; do tiles="$tiles 1"; done
+    fi
+    awk -v arch=$arch -v nstep=$NSTEP -v specs="$specs" -v cfgs="$cfgs" -v tiles="$tiles" 'BEGIN {
+        ns = split(specs, s, " "); nc = split(cfgs, cf, " "); nv = split(tiles, tl, " ")
+        for (i = 1; i <= ns; i++) {
+            split(s[i], f, ":"); cs = f[1] * f[2] * nstep; plot = 65 * f[1]
+            for (j = 1; j <= nc; j++) {
+                split(cf[j], rt, ":"); R = rt[1]; T = rt[2]; disk = 0
+                for (k = 1; k <= nv; k++) {
+                    if (arch == "cpu") {
+                        teff = T
+                        if (!tl[k]) { bpr = int(f[3] / R); teff = (bpr < 1) ? 1 : (bpr < T ? bpr : T) }
+                        busy = (f[3] < R ? f[3] : R) * teff
+                        run = 15 + 3e-8 * cs * (busy < 128 ? 128 / busy : 1)
+                    } else {
+                        run = 30 + 0.15 * nstep + 8e-9 * cs * int((f[4] + 3) / 4) * 4 / f[4]
+                    }
+                    t += run + 2 * plot / 2e9 + (k > 1 ? 2 * plot / 1e9 : 0)
+                    gb += 2 * plot / 1e9; disk += 2 * plot / 1e9
+                }
+                if (f[5]) kept += disk
+                else if (disk > peak) peak = disk
+            }
         }
-        printf "%d %d\n", t / 60 + 1, gb + 0.5
+        printf "%d %d %d %d\n", t / 60 + 1, gb + 0.5, kept + peak + 0.5, kept + 0.5
     }'
 }
 CPU_TIME=00:30:00; GPU_TIME=00:30:00
-if [ -n "$SCAN" ]; then
+if [ -n "$SCAN_CASES" ]; then
     for arch in cpu gpu; do
         { [ $ARCH = both ] || [ $ARCH = $arch ]; } || continue
-        read -r mins gb <<< "$(est_minutes $arch)"
-        echo "estimated $arch job: about $mins min, $gb GB of plotfiles (rough, from the cell counts)"
+        read -r mins gb peak kept <<< "$(est_job $arch)"
+        echo "estimated $arch job: about $mins min; writes $gb GB of plotfiles, at most $peak GB on disk at once, $kept GB kept (rough, from the cell counts)"
+        [ $peak -le 1000 ] \
+            || echo "warning: the $arch job may hold $peak GB of plotfiles in the work directory at once"
         if [ "$QOS" = debug ]; then
-            [ $mins -le 25 ] || echo "warning: the $arch job may not finish within the debug queue's 30 minutes; use -q regular, fewer sizes, -c configurations or -t steps"
+            if [ $mins -gt 25 ]; then
+                msg="the $arch job may not finish within the debug queue's 30 minutes; use -q regular, fewer sizes, -c configurations or -t steps"
+                [ $FORCE = 1 ] || { echo "error: $msg, or -f to submit anyway"; exit 1; }
+                echo "warning: $msg"
+            fi
         else
-            # twice the estimate, at least 30 minutes
-            lim=$(( mins * 2 > 30 ? mins * 2 : 30 ))
+            # twice the estimate, at least 30 minutes, at most the 48 hours of Perlmutter's
+            # regular queue
+            lim=$(( mins * 2 > 30 ? mins * 2 : 30 )); lim=$(( lim > 2880 ? 2880 : lim ))
+            [ $mins -le 2880 ] \
+                || echo "warning: the $arch job may not finish within the 48-hour limit; use fewer sizes, -c configurations or -t steps"
             printf -v lim '%02d:%02d:00' $((lim / 60)) $((lim % 60))
             if [ $arch = cpu ]; then CPU_TIME=$lim; else GPU_TIME=$lim; fi
             echo "   $arch job time limit $lim"
@@ -220,6 +275,7 @@ for i in "${!LABELS[@]}"; do
     printf '%-8s %s\n' "${LABELS[$i]}" "$(git -C "$REPO" log -1 --format='%h %ad %s' --date=short "$sha")"
 done
 echo "revisions: $REVS  (baseline $BASE_LABEL)  work $WORK  builds ${BUILD:-$WORK}"
+[ $DRYRUN = 0 ] || echo "note: -D resolved the revisions from local refs without fetching; a branch name may be stale"
 
 # ---------------------------------------------------------------- environment and builds
 if [ $DRYRUN = 0 ] && [ -f "$REPO/Build/saul-env.sh" ] && command -v module > /dev/null; then
@@ -323,6 +379,12 @@ fi
 # run_set <arch> <case> <inputs> <config tag> <srun prefix> [extra inputs args] is defined
 # inside the job scripts: it runs every revision (and, on CPU, the baseline with the current
 # tile default), then compares each revision's last plotfile with the baseline's.
+# A scan case's plotfiles are deleted once compared: at the larger sizes each is tens of GB.
+CLEAN=""
+if [ -n "$SCAN_CASES" ]; then
+    CLEAN=$'\n    # a -z scan case keeps no plotfiles once they are compared'
+    CLEAN="$CLEAN"$'\n    case $case in '"${SCAN_CASES// /|}"') rm -rf '"$WORK"'/runs/${arch}_${case}_${cfg}_*/plt*;; esac'
+fi
 common_body () {
 cat <<EOF
 FC=$WORK/bin/fcompare
@@ -359,7 +421,7 @@ run_set () {
         else
             echo "   \$BASE_LABEL vs \$v: DIFFER (see \$log)"
         fi
-    done
+    done$CLEAN
 }
 EOF
 }
@@ -395,7 +457,7 @@ for cfg in $CPU_CFGS; do
 done
 EOF
 fi
-if [ -n "$SCAN" ]; then
+if [ -n "$SCAN_CASES" ]; then
 cat >> "$cpu_job" <<EOF
 # the -z size scan: every configuration at one size, then the next size
 for case in $SCAN_CASES; do
@@ -460,7 +522,7 @@ cat >> "$gpu_job" <<EOF
 run_set gpu upwnest $WORK/runs/upwnest_gpu.in 4gpu "\$SRUN" amrex.use_gpu_aware_mpi=1
 EOF
 fi
-if [ -n "$SCAN" ]; then
+if [ -n "$SCAN_CASES" ]; then
 cat >> "$gpu_job" <<EOF
 for case in $SCAN_CASES; do
     run_set gpu \$case $WORK/runs/\${case}_gpu.in 4gpu "\$SRUN" amrex.use_gpu_aware_mpi=1
