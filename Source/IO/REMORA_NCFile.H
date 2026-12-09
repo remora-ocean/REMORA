@@ -711,12 +711,12 @@ BuildLocalFABsFromNetCDFFile (const amrex::Box& domain,
                            + (has_z ? " x " + std::to_string(b.length(2)) : "");
                 };
                 amrex::Abort("File " + fname + ": " + nc_var_names[iv] + " is " + dims(data_box)
-                             + " (xi x eta" + (has_z ? " x s" : "") + ") but remora.n_cell = "
-                             + std::to_string(domain.length(0)) + " " + std::to_string(domain.length(1))
-                             + " " + std::to_string(domain.length(2)) + " needs exactly " + dims(need)
-                             + ": the domain plus one ring of cells at rho points, one fewer along a"
+                             + " (xi x eta" + (has_z ? " x s" : "") + ") but the region it is read into, "
+                             + std::to_string(domain.length(0)) + " x " + std::to_string(domain.length(1))
+                             + " x " + std::to_string(domain.length(2)) + " cells, needs exactly " + dims(need)
+                             + ": the region plus one ring of cells at rho points, one fewer along a"
                              " staggered direction" + (has_z ? ", and nz levels in the vertical" : "")
-                             + ". Set remora.n_cell to match the file.");
+                             + ". On level 0 that region is the domain, so set remora.n_cell to match the file.");
             }
         }
         data_box.shift(domain.smallEnd());
