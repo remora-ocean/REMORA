@@ -1128,6 +1128,13 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
         link_idealminigrid_data(${test})
         add_test_r(${test} "remora_exec" "plt00100")
     endforeach ()
+
+    # Climatology nudging with a refined patch. The coefficient file covers level 0 only and
+    # level 1 must take its coefficients from level 0: reading the file on level 1 aborts,
+    # because the file does not fit the patch. The run must finish with the patch made.
+    compose_test_input_from_file(IdealMiniGridClim_ML ${IDEALMINIGRID_EXEC_DIR}/inputs_clim_nudg)
+    link_idealminigrid_data(IdealMiniGridClim_ML)
+    add_test_cells(IdealMiniGridClim_ML "remora_exec" "plt00010" 1 2560)
 elseif (REMORA_ENABLE_PNETCDF)
     message(STATUS "REMORA_DATA_DIR does not hold IdealMiniGrid; skipping the IdealMiniGrid tests")
 endif ()

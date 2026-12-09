@@ -2271,6 +2271,9 @@ from ``remora.tnudg``, and REMORA prints which tracers fell back. This means a
 nudging coefficient file written for temperature and salinity alone still works
 when biology tracers are nudged: those tracers simply use the uniform timescale.
 
+The coefficient file covers level 0 only. Each finer level takes its coefficients from the
+level below it, copied unchanged into the fine cells each coarse cell covers.
+
 Each tracer may also take its own climatology time axis via
 ``remora.clim_{var}_time_varname``, which defaults to ``ocean_time``.
 

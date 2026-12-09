@@ -329,6 +329,13 @@ REMORA::init_clim_nudg_coeff (int lev) {
             amrex::Print() << "No remora.nc_clim_coeff_file given; climatology nudging will use "
                               "the constant timescales from remora.tnudg, m2nudg, and m3nudg"
                            << std::endl;
+        } else if (lev > 0) {
+            // The coefficient file describes level 0 only, so a finer level takes the
+            // coefficients of the level below it, already converted to 1/s
+            for (auto& coeff : vec_nudg_coeff) {
+                FillCoarsePatchPC(lev, t_new[lev], coeff[lev].get(), coeff[lev-1].get(),
+                                  foextrap_bc());
+            }
         } else {
             amrex::Print() << "Calling init_clim_nudg_coeff_from_netcdf \n " << std::endl;
             init_clim_nudg_coeff_from_netcdf(lev);
