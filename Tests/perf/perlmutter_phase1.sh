@@ -90,9 +90,17 @@ resolve_ref () {   # resolve_ref <ref> -> commit SHA
     # then origin, so a cluster checkout follows what was pushed; a local branch of the same
     # name that points elsewhere is reported, since a stale one would otherwise be built in
     # silence. A name on no remote (a local-only branch, origin/xyz) is resolved locally.
+    # HEAD and revision expressions that are not branch names (HEAD~1, <sha>^, @{u}) name
+    # commits of this checkout and are resolved locally only: fetching HEAD from a remote
+    # would return the remote's default branch.
     local ref=$1 sha remote local_sha
     if [[ $ref =~ ^[0-9a-f]{7,40}$ ]] || git -C "$REPO" rev-parse --verify -q "refs/tags/$ref" > /dev/null 2>&1; then
         git -C "$REPO" rev-parse --verify -q "$ref^{commit}" && return
+    fi
+    if [ "$ref" = HEAD ] || [ "$ref" = @ ] || ! git check-ref-format "refs/heads/$ref"; then
+        git -C "$REPO" rev-parse --verify -q "$ref^{commit}" && return
+        echo "cannot resolve revision '$ref' in $REPO" >&2
+        return 1
     fi
     # -D resolves every revision locally, without fetching
     [ $DRYRUN = 1 ] || for remote in upstream origin; do
