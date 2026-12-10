@@ -490,7 +490,8 @@ using NCRegion = amrex::Vector<amrex::Box>;
 
 /**
  * \brief The values a NetCDF variable marks as missing: its _FillValue and missing_value
- * attributes, where it has them. A value that is not finite is missing too.
+ * attributes, where it has them, and the NetCDF default fill values, which points never
+ * written hold when a variable has no _FillValue. A value that is not finite is missing too.
  */
 struct NCMissingMarkers
 {
@@ -518,6 +519,8 @@ struct NCMissingMarkers
     bool is_missing (amrex::Real v) const
     {
         return !amrex::Math::isfinite(v) ||
+               v == static_cast<amrex::Real>(NC_FILL_DOUBLE) ||
+               v == static_cast<amrex::Real>(NC_FILL_FLOAT) ||
                (has_fill && v == static_cast<amrex::Real>(fill_value)) ||
                (has_missing && v == static_cast<amrex::Real>(missing_value));
     }
@@ -581,32 +584,49 @@ struct NCLocalFab
     {
         const NCMissingMarkers m = markers;
         NCMissingCount total;
+        // Pieces may overlap, so each point is counted from the first piece that holds it
+        amrex::Vector<amrex::Box> earlier;
         for (const auto& p : pieces) {
             const amrex::Box bx = p.box() & dst.box();
             if (!bx.ok()) { continue; }
             const int sx = bx.ixType().nodeCentered(0) ? 1 : 0;
             const int sy = bx.ixType().nodeCentered(1) ? 1 : 0;
-            const amrex::Box cb = count_box;
             amrex::Array4<const amrex::Real> const& src = p.const_array();
             amrex::Array4<amrex::Real> const& out = dst.array(dcomp);
             amrex::Array4<const amrex::Real> const& mask = mskr.const_array();
 
-            amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum> reduce_op;
-            amrex::ReduceData<amrex::Long, amrex::Long> reduce_data(reduce_op);
-            using ReduceTuple = typename decltype(reduce_data)::Type;
-            reduce_op.eval(bx, reduce_data,
-            [=] AMREX_GPU_DEVICE (int i, int j, int k) -> ReduceTuple
+            amrex::ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
                 const amrex::Real v = src(i,j,k);
-                const bool missing = m.is_missing(v);
-                out(i,j,k) = missing ? amrex::Real(0.0) : v;
-                if (!missing || !cb.contains(i,j,k)) { return {0, 0}; }
-                const bool water = nc_water_point(mask, i, j, sx, sy);
-                return {water ? 0 : 1, water ? 1 : 0};
+                out(i,j,k) = m.is_missing(v) ? amrex::Real(0.0) : v;
             });
-            const ReduceTuple r = reduce_data.value(reduce_op);
-            total.land  += amrex::get<0>(r);
-            total.water += amrex::get<1>(r);
+
+            amrex::BoxList to_count(bx.ixType());
+            const amrex::Box cbx = amrex::Box(count_box.smallEnd(), count_box.bigEnd(),
+                                              bx.ixType()) & bx;
+            if (cbx.ok()) { to_count.push_back(cbx); }
+            for (const auto& e : earlier) {
+                amrex::BoxList rest(bx.ixType());
+                for (const auto& b : to_count) { rest.join(amrex::boxDiff(b, e)); }
+                to_count = rest;
+            }
+            earlier.push_back(bx);
+
+            for (const auto& b : to_count) {
+                amrex::ReduceOps<amrex::ReduceOpSum, amrex::ReduceOpSum> reduce_op;
+                amrex::ReduceData<amrex::Long, amrex::Long> reduce_data(reduce_op);
+                using ReduceTuple = typename decltype(reduce_data)::Type;
+                reduce_op.eval(b, reduce_data,
+                [=] AMREX_GPU_DEVICE (int i, int j, int k) -> ReduceTuple
+                {
+                    if (!m.is_missing(src(i,j,k))) { return {0, 0}; }
+                    const bool water = nc_water_point(mask, i, j, sx, sy);
+                    return {water ? 0 : 1, water ? 1 : 0};
+                });
+                const ReduceTuple r = reduce_data.value(reduce_op);
+                total.land  += amrex::get<0>(r);
+                total.water += amrex::get<1>(r);
+            }
         }
         return total;
     }
@@ -659,14 +679,15 @@ report_missing_values (NCMissingCount missing, const std::string& var_name,
     amrex::ParallelAllReduce::Sum(counts, 2, amrex::ParallelContext::CommunicatorSub());
     if (counts[1] > 0) {
         amrex::Abort("File " + fname + ": " + std::to_string(counts[1]) + " water points of "
-                     + var_name + " hold its _FillValue or missing_value, or are not finite."
-                     " Give them values in the file, or check that the file's land agrees"
+                     + var_name + " hold a fill value (its _FillValue or missing_value, or the"
+                     " NetCDF default fill) or are not finite. Give them values in the file, or check that the file's land agrees"
                      " with the run's land mask.");
     }
     if (counts[0] > 0 && print_land) {
         amrex::Print() << "File " << fname << ": set " << counts[0] << " land points of "
-                       << var_name << " that hold its _FillValue or missing_value, or are not"
-                       " finite, to zero" << std::endl;
+                       << var_name << " that hold a fill value (its _FillValue or"
+                       " missing_value, or the NetCDF default fill) or are not finite, to zero"
+                       << std::endl;
     }
     return counts[0];
 }
