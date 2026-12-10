@@ -86,7 +86,7 @@ void check_coarse_fine_ghosts (const MultiFab& mf, const Geometry& geom, Real ex
     ParallelDescriptor::ReduceLongSum(count);
     ParallelDescriptor::ReduceRealMax(error);
     AMREX_ALWAYS_ASSERT_WITH_MESSAGE(count > 0, "No coarse-fine ghost cells to check");
-    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(error <= Real(1.e-12),
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(error <= Real(10)*std::numeric_limits<Real>::epsilon()*expected,
         "Fine GLS ghost cells do not hold the coarse state at the fine time");
 }
 
