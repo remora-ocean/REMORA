@@ -729,8 +729,8 @@ NetCDF output tests
 
 These write the masked ``DogboneAnalytic_maskring`` case as a NetCDF history file
 (``remora.plotfile_type = netcdf``) with three records, at steps 0, 5 and 10, and compare history
-files with PnetCDF's ``ncmpidiff`` (see :ref:`Testing`). They run in every PnetCDF build and need no
-REMORA-data files.
+files with PnetCDF's ``ncmpidiff`` (see :ref:`Testing`). They run in every PnetCDF build where CMake
+finds ``ncmpidiff``, and need no REMORA-data files.
 
 +------------------------------------+----------+------------------------------------------------------+
 | Test                               | nx ny nz | What it asserts                                      |

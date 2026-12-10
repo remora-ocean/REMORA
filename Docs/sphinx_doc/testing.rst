@@ -195,8 +195,8 @@ say the baseline was right, and it cannot notice a feature that has silently sto
     defaults.
 
 ``add_test_nc_history``, ``add_test_nc_layout``, ``add_test_nc_history_restart``
-    PnetCDF builds only. Compare NetCDF history files with PnetCDF's ``ncmpidiff``, which checks the
-    headers and every value. ``add_test_nc_history`` compares the run's history file with a gold copy in
+    PnetCDF builds where CMake finds PnetCDF's ``ncmpidiff`` only. Compare NetCDF history files with
+    ``ncmpidiff``, which checks the headers and every value. ``add_test_nc_history`` compares the run's history file with a gold copy in
     ``REMORA_Gold_Files/<Name>/``; a value passes if it is within 1e-11 absolute or relative.
     ``add_test_nc_layout`` runs a case under two sets of options that change the box layout and requires
     identical files. ``add_test_nc_history_restart`` stops a run partway with a checkpoint, restarts it,

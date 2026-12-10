@@ -375,7 +375,10 @@ endfunction(add_test_layout)
 # NetCDF history tests (PnetCDF builds). ncmpidiff compares two NetCDF files, headers and
 # values; with -t abs,rel a value passes if it meets either tolerance.
 if (REMORA_ENABLE_PNETCDF)
-    find_program(NCMPIDIFF_EXE ncmpidiff HINTS ${PNETCDF_PREFIX}/bin REQUIRED)
+    find_program(NCMPIDIFF_EXE ncmpidiff HINTS ${PNETCDF_PREFIX}/bin)
+    if (NOT NCMPIDIFF_EXE)
+        message(STATUS "ncmpidiff not found; skipping the NetCDF history tests")
+    endif ()
 endif ()
 
 # Run the case and compare its NetCDF history file NCFILE with the gold copy,
@@ -1258,7 +1261,7 @@ add_test_restart(DogboneAnalytic_maskring_restart "remora_exec" "plt00010" "chk0
 # NetCDF history output of the masked case, three records: against a gold file, with 12 boxes
 # instead of 2 (each point on a face between boxes is written by one box), and continued
 # across a restart
-if (REMORA_ENABLE_PNETCDF)
+if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE)
     compose_test_input(DogboneAnalytic_nc_history DogboneAnalytic_maskring)
     add_test_nc_history(DogboneAnalytic_nc_history "remora_exec" "dogbone_his_d01.nc")
     add_test_nc_layout(DogboneAnalytic_nc_history_mgs8 DogboneAnalytic_nc_history "remora_exec"
