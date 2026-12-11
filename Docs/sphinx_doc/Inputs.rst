@@ -1733,6 +1733,22 @@ List of drag-related parameters
 List of GLS-specific parameters
 -------------------------------
 
+Both GLS advection stages use third-order upstream horizontal fluxes, including
+masked gradients and the ROMS physical-edge gradient extrapolation. During
+advection, the TKE and GLS minima are multiplied by the interface thickness because
+the transported quantities are thickness weighted. During implicit substitution,
+physical GLS minima are applied before each value enters the next interface.
+The ``Gh`` stability limiter applies its quadratic correction only above
+``gls_Ghcri``. These equations follow the corrected
+`ROMS GLS closure <https://github.com/myroms/roms/pull/51>`_.
+The default length cap is 0.4 times total water depth, including in unstratified
+columns. ``remora.gls_length_cap=0`` retains the existing opt-out and differs from
+ROMS, which always applies this cap. MY25 (p=0, m=n=1) uses the same predictor.
+
+These corrections change GLS solutions, including restarts from older checkpoints;
+old GLS plotfile benchmarks must be regenerated. The centered fourth-order GLS
+predictor is no longer used. Tracer and momentum advection choices are separate.
+
 +----------------------------------+--------------------------------------+-------------------+----------------+
 | Parameter                        | Definition                           | Acceptable        | Default        |
 |                                  |                                      | Values            |                |
@@ -1775,7 +1791,7 @@ List of GLS-specific parameters
 +----------------------------------+--------------------------------------+-------------------+----------------+
 | **remora.gls_length_cap**        | Cap the turbulent length scale at    | 0 if false, 1     | 1              |
 |                                  |                                      |                   |                |
-|                                  | kappa times the local water-column   | if true           |                |
+|                                  | 0.4 times the local water-column     | if true           |                |
 |                                  |                                      |                   |                |
 |                                  | depth, as in ROMS. Applied in every  |                   |                |
 |                                  |                                      |                   |                |

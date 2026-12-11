@@ -15,6 +15,11 @@ There are currently 73 regression tests which are run as part of every PR on a r
 * 8 that assert a run reaches a behavior it reports in its log;
 * 13 that assert a misconfigured input fails for the stated reason.
 
+The GLS correction checks additionally test upstream fluxes, thickness-weighted
+advection floors, implicit-solve floors, and the stability limiter against independent
+reference calculations. A Seamount case checks tile independence, and moving-patch
+cases check adaptive restart in lockstep and subcycling; see :ref:`gls-closure-tests`.
+
 PnetCDF builds add two more that assert the structure of the refined grid, read from a NetCDF grid
 file's ``refinement`` variable (see :ref:`sec:ci-tagging-tests`).
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
@@ -22,7 +27,8 @@ PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
 IdealMiniGrid files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
-``KPP``, ``Shortwave``, ``BiologyInterface`` and ``TideMath``. PnetCDF builds additionally
+``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
+The ``GLS_math`` unit test is also labelled ``regression``. PnetCDF builds additionally
 register ``NCFormats`` and ``TidalBoundaryReader``.
 The PnetCDF PR workflow runs both regression and unit tests; the other PR workflows select
 regression tests. These CMake builds use AMReX from the submodule. See :ref:`Testing` for
@@ -39,6 +45,39 @@ Results from the nightly GPU tests can be found here: `GPU tests`_
 .. _`CPU tests`: https://ccse.lbl.gov/pub/RegressionTesting1/REMORA
 
 .. _`GPU tests`: https://ccse.lbl.gov/pub/GpuRegressionTesting/REMORA
+
+GLS benchmark updates
+~~~~~~~~~~~~~~~~~~~~~
+
+The corrected GLS equations change the answers for cases that use GLS vertical
+mixing. The CI references are ``BoundaryLayer``, ``Channel_Test``,
+``Channel_Test_ML_seam`` and ``Upwelling_GLS``. Regenerate them with the same input
+decks and output step; compare runs with different MPI layouts before replacing
+references. The independent closure checks in :ref:`gls-closure-tests` establish
+the equations separately from these snapshots.
+
+Each dated nightly results directory publishes ``REMORA-tests.ini``. Test detail
+pages publish the actual input, auxiliary NetCDF files, command, source hashes and
+comparison command. For example, the `CPU configuration from 2026-11-19
+<https://ccse.lbl.gov/pub/RegressionTesting1/REMORA/2026-11-19/REMORA-tests.ini>`_
+and `GPU configuration from 2026-11-19
+<https://ccse.lbl.gov/pub/GpuRegressionTesting/REMORA/2026-11-19/REMORA-tests.ini>`_
+identify these benchmark roots on the test machines:
+
+- CPU: ``/scratch/AMReX_RegTesting/rt-REMORA/REMORA-benchmarks``.
+- GPU: ``/home/regtester/RegTesting/rt-REMORA/REMORA-GPU-benchmarks``.
+
+Refresh the BoundaryLayer, ChannelTest, Upwelling_GLS (including Canuto A/B), and
+BioToy families, including their restart and layout variants. BioToy explicitly
+disables the cap in its base input; its ``GLSLengthCap`` variant enables it.
+IdealRivGrid's published input uses analytic mixing, so it only needs a GLS
+benchmark update if GLS is enabled. CoupleToERF enables GLS in its ocean input but
+is absent from these nightly configurations; its coupled benchmarks are separate.
+
+Benchmark replacement runs on each test machine with its compiler, AMReX revision
+and CPU/GPU configuration. Locally generated outputs are candidates for review,
+not replacements for the other architecture's benchmarks. When copying a nightly
+configuration for local validation, change its paths and disable email delivery.
 
 Continuous Integration (CI) Tests
 ---------------------------------
