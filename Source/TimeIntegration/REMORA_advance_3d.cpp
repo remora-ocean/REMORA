@@ -325,8 +325,8 @@ REMORA::advance_3d (int lev, MultiFab& mf_cons,
             MultiFab& f = vec_reflux_flux[lev][d];
             const BoxArray fba = convert(mf_cons.boxArray(), IntVect::TheDimensionVector(d));
             if (!f.isDefined() || f.boxArray() != fba || f.DistributionMap() != mf_cons.DistributionMap()
-                || f.nComp() != ncons) {
-                f.define(fba, mf_cons.DistributionMap(), ncons, 0);
+                || f.nComp() != ncons+1) {
+                f.define(fba, mf_cons.DistributionMap(), ncons+1, 0);
             }
         }
     }
@@ -368,9 +368,11 @@ REMORA::advance_3d (int lev, MultiFab& mf_cons,
         // Advective tracer fluxes for the coarse-fine correction, all components at once.
         FArrayBox fab_fx_reg, fab_fy_reg, fab_fz_reg;
         if (refluxing) {
-            fab_fx_reg.resize(surroundingNodes(bx,0), ncons, The_Async_Arena());
-            fab_fy_reg.resize(surroundingNodes(bx,1), ncons, The_Async_Arena());
-            fab_fz_reg.resize(surroundingNodes(bx,2), ncons, The_Async_Arena());
+            // One more component than the tracers: the volume flux, so reflux_to can take out
+            // the part of a tracer correction that only carries the layer's volume mismatch.
+            fab_fx_reg.resize(surroundingNodes(bx,0), ncons+1, The_Async_Arena());
+            fab_fy_reg.resize(surroundingNodes(bx,1), ncons+1, The_Async_Arena());
+            fab_fz_reg.resize(surroundingNodes(bx,2), ncons+1, The_Async_Arena());
             fab_fx_reg.template setVal<RunOn::Device>(zero);
             fab_fy_reg.template setVal<RunOn::Device>(zero);
             // No refinement in the vertical, so nothing crosses a z interface.
@@ -402,6 +404,23 @@ REMORA::advance_3d (int lev, MultiFab& mf_cons,
         }
 
         if (refluxing) {
+            // The volume flux, weighted as rhs_t_3d weights the tracer fluxes (Huon*t there).
+            {
+                const Real dx0 = geom[lev].CellSize(0);
+                const Real dx1 = geom[lev].CellSize(1);
+                Array4<Real> const& vx = fab_fx_reg.array(ncons);
+                Array4<Real> const& vy = fab_fy_reg.array(ncons);
+                ParallelFor(surroundingNodes(bx,0), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                {
+                    Real w = Real(0.5) * (pm(i-1,j,0)*pn(i-1,j,0) + pm(i,j,0)*pn(i,j,0));
+                    vx(i,j,k) = Huon(i,j,k) * w * dx0;
+                });
+                ParallelFor(surroundingNodes(bx,1), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+                {
+                    Real w = Real(0.5) * (pm(i,j-1,0)*pn(i,j-1,0) + pm(i,j,0)*pn(i,j,0));
+                    vy(i,j,k) = Hvom(i,j,k) * w * dx1;
+                });
+            }
             std::array<FArrayBox const*, AMREX_SPACEDIM> flux
                 { &fab_fx_reg, &fab_fy_reg, &fab_fz_reg };
             const Real* dx = geom[lev].CellSize();
@@ -416,7 +435,7 @@ REMORA::advance_3d (int lev, MultiFab& mf_cons,
                     const Box& fbx = mfi.nodaltilebox(d);
                     Array4<Real      > const& dst = vec_reflux_flux[lev][d].array(mfi);
                     Array4<Real const> const& src = flux[d]->const_array();
-                    ParallelFor(fbx, ncons, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
+                    ParallelFor(fbx, ncons+1, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
                     {
                         dst(i,j,k,n) = src(i,j,k,n);
                     });
@@ -439,8 +458,8 @@ REMORA::advance_3d (int lev, MultiFab& mf_cons,
             std::array<FArrayBox, AMREX_SPACEDIM> ftile;
             std::array<FArrayBox const*, AMREX_SPACEDIM> flux;
             for (int d = 0; d < AMREX_SPACEDIM; ++d) {
-                ftile[d].resize(surroundingNodes(mfi.tilebox(), d), ncons, The_Async_Arena());
-                ftile[d].template copy<RunOn::Device>(vec_reflux_flux[lev][d][mfi], 0, 0, ncons);
+                ftile[d].resize(surroundingNodes(mfi.tilebox(), d), ncons+1, The_Async_Arena());
+                ftile[d].template copy<RunOn::Device>(vec_reflux_flux[lev][d][mfi], 0, 0, ncons+1);
                 flux[d] = &ftile[d];
             }
             getAdvFluxReg(lev)->FineAdd(mfi, flux, dx, dt_lev, RunOn::Device);

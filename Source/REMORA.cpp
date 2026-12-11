@@ -443,11 +443,13 @@ REMORA::reflux_to (int lev)
     // those units and back: that round trip is inexact for about a tenth of cells, which
     // perturbs cells the correction never reached and leaves the clamp below unable to tell
     // which ones it did.
-    MultiFab dcons(cons_new[lev]->boxArray(), cons_new[lev]->DistributionMap(), ncons, 0);
+    // Component ncons holds the volume-flux correction (Hz units).
+    MultiFab dcons(cons_new[lev]->boxArray(), cons_new[lev]->DistributionMap(), ncons+1, 0);
     dcons.setVal(zero);
-    getAdvFluxReg(lev+1)->Reflux(dcons, 0, 0, ncons);
+    getAdvFluxReg(lev+1)->Reflux(dcons, 0, 0, ncons+1);
 
     const bool clamp = reflux_clamp;
+    const int ivol = ncons;   // the volume-flux component; a member cannot go into the kernel
 
 #ifdef _OPENMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
@@ -461,9 +463,16 @@ REMORA::reflux_to (int lev)
         ParallelFor(mfi.tilebox(), ncons, [=] AMREX_GPU_DEVICE (int i, int j, int k, int n)
         {
             // No thickness is land or dry: leave it rather than divide by zero.
-            if (dc(i,j,k,n) == zero || hz(i,j,k) <= zero) { return; }
+            if ((dc(i,j,k,n) == zero && dc(i,j,k,ivol) == zero) || hz(i,j,k) <= zero) { return; }
 
-            c(i,j,k,n) += dc(i,j,k,n) / hz(i,j,k);
+            // Only the depth-integrated volume flux matches across the interface, not each
+            // layer's, and the coarse layer's thickness does not take the per-layer
+            // difference. A tracer correction alone would then change even a uniform tracer
+            // by c*dV/Hz in every layer, a spurious density anomaly along the interface that
+            // drove a bottom-intensified current on both sides of it. Take that part out, as
+            // if the mismatched volume moved vertically with the cell's own tracer, so a
+            // uniform tracer stays uniform; conservation then misses only sum_k c_k*dV_k.
+            c(i,j,k,n) += (dc(i,j,k,n) - c(i,j,k,n) * dc(i,j,k,ivol)) / hz(i,j,k);
 
             // Clamping restores the mass the correction removed, so a step that clamps is
             // not conservative: ROMS's trade, and why it is an option. Zero suits a
@@ -3286,7 +3295,7 @@ REMORA::define_flux_register (int lev)
                                                cons_new[lev  ]->DistributionMap(),
                                                cons_new[lev-1]->DistributionMap(),
                                                geom[lev], geom[lev-1],
-                                               ref_ratio[lev-1], lev, ncons));
+                                               ref_ratio[lev-1], lev, ncons+1));   // + the volume flux
 
     // The constructor sizes the accumulators without zeroing them, and Reflux adds all of
     // m_crse_data to the state, so a register must be zero before its first use whichever
