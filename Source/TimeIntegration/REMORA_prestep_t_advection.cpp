@@ -10,7 +10,9 @@ using namespace amrex;
  * @param[in   ] Hz              vertical cell height
  * @param[in   ] Huon            u-volume flux
  * @param[in   ] Hvom            v-volume flux
- * @param[in   ] W               vertical velocity, on the columns of tbx
+ * @param[in   ] W               vertical velocity, on the columns of tbx (its explicit part
+ *                               with remora.vert_adv_implicit)
+ * @param[in   ] Wi              implicit part of the vertical velocity, or an empty Array4
  * @param        FC              temporary
  * @param[  out] tempstore       scratch space for calculations on scalars
  * @param[in   ] pm              1/dx
@@ -34,6 +36,7 @@ REMORA::prestep_t_advection (int lev, const Box& tbx,
                             const Array4<Real      >& Huon,
                             const Array4<Real      >& Hvom,
                             const Array4<Real const>& W  ,
+                            const Array4<Real const>& Wi ,
                             const Array4<Real      >& FC ,
                             const Array4<Real      >& tempstore,
                             const Array4<Real const>& pm,
@@ -204,6 +207,17 @@ REMORA::prestep_t_advection (int lev, const Box& tbx,
         cff2=Real(0.5)-GammaT;
     }
 
+    // With remora.vert_adv_implicit, W is the explicit part of the vertical flux and Wi the
+    // implicit part. The thickness the update divides by takes both, and the implicit solve
+    // then uses the same thickness, so a uniform tracer stays uniform.
+    const bool implicit_w = (Wi.size() > 0);
+    FArrayBox fab_Hzp;
+    Array4<Real> Hzp;
+    if (implicit_w) {
+        fab_Hzp.resize(tbx, 1, The_Async_Arena());
+        Hzp = fab_Hzp.array();
+    }
+
     ParallelFor(tbx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
     {
         const Real ts = Hz(i,j,k)*( cff1 * tempold(i,j,k)+
@@ -211,11 +225,19 @@ REMORA::prestep_t_advection (int lev, const Box& tbx,
                                     cff  * pm(i,j,0)*pn(i,j,0) * (FX(i+1,j,k)-FX(i,j,k)+
                                                                   FE(i,j+1,k)-FE(i,j,k));
 
-        const Real DC=one/(Hz(i,j,k)-
+        Real dW = W(i,j,k+1)-W(i,j,k);
+        if (implicit_w) {
+            dW += Wi(i,j,k+1)-Wi(i,j,k);
+        }
+        const Real Hpred = Hz(i,j,k)-
                         cff*pm(i,j,0)*pn(i,j,0)*
                         (Huon(i+1,j,k)-Huon(i,j,k)+
                          Hvom(i,j+1,k)-Hvom(i,j,k)+
-                         (W(i,j,k+1)-W(i,j,k))));
+                         dW);
+        const Real DC=one/Hpred;
+        if (implicit_w) {
+            Hzp(i,j,k) = Hpred;
+        }
 
         Real c_p = cff*pm(i,j,0)*pn(i,j,0);
 
@@ -223,4 +245,8 @@ REMORA::prestep_t_advection (int lev, const Box& tbx,
 
         tempstore(i,j,k) = DC*(ts-c_p*c4);
     });
+
+    if (implicit_w) {
+        implicit_vert_adv(tbx, 0, 0, tempstore, fab_Hzp.const_array(), Wi, pm, pn, 0, N, cff);
+    }
 }
