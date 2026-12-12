@@ -69,15 +69,15 @@ K-Profile Parameterization (KPP)
 
 .. warning::
 
-   KPP is experimental. REMORA has the interior mixing and the surface boundary layer of the
-   scheme, without the bottom boundary layer.
+   KPP is experimental. It has been compared with ROMS on a single level only.
 
 ``remora.vertical_mixing_type = kpp`` selects the K-profile parameterization of Large,
-McWilliams and Doney (1994), as ROMS computes it in ``lmd_vmix.F`` and ``lmd_skpp.F``. At each
-interior w-level, :math:`K_v` and :math:`K_t` (temperature and salinity) are first the sum of
-the interior contributions below. The surface boundary layer then replaces them near the
-surface, and convection is added last, as in ROMS. Each contribution except internal wave
-breaking can be turned off in the :ref:`inputs file<list-of-parameters-kpp>`. :math:`N^2` is the
+McWilliams and Doney (1994), as ROMS computes it in ``lmd_vmix.F``, ``lmd_skpp.F`` and
+``lmd_bkpp.F``. At each interior w-level, :math:`K_v` and :math:`K_t` (temperature and salinity)
+are first the sum of the interior contributions below. The surface and then the bottom boundary
+layers replace them near the surface and the bottom, and convection is added last, as in ROMS.
+Each contribution except internal wave breaking can be turned off in the
+:ref:`inputs file<list-of-parameters-kpp>`. :math:`N^2` is the
 squared buoyancy frequency. The constants are fixed, with the values of ROMS ``mod_scalars.F``.
 At the bottom and the surface, :math:`K_v` and :math:`K_t` are zero, as in ROMS; the vertical
 mixing does not use them there.
@@ -197,14 +197,44 @@ The depth of the layer is the 2D plotfile variable ``hsbl`` (the height of its b
 negative below the surface). Checkpoints store it, since each step starts from the depth of the
 previous one.
 
+Bottom boundary layer
+~~~~~~~~~~~~~~~~~~~~~
+
+With ``remora.kpp_bottom_layer = true`` (the default), a layer above the bottom follows the same
+K-profile, with the height :math:`d` above the bottom in place of the depth. Its forcing is the
+friction velocity :math:`u_*` of the bottom stress and the buoyancy flux
+:math:`B_f(d) = B_0 + B_{sw}\,[1 - f_{sw}(z_s - z)]`, where :math:`B_0` is formed from the bottom
+temperature and salinity fluxes as above, :math:`B_{sw}` is the surface shortwave buoyancy flux,
+and :math:`z_s - z` is the depth below the surface. REMORA's bottom tracer fluxes are zero, so
+:math:`B_f` is the buoyancy of the shortwave absorbed above that depth, which destabilizes only
+where :math:`\alpha < 0`.
+
+The height :math:`h` of the layer is the lowest height where the bulk Richardson number, with
+the bottom values of the reconstruction in the bottom cell as reference, reaches
+:math:`Ri_c`, or the whole water column if it never does. It is then at most the Ekman height
+:math:`0.7 u_*/|f|`, under any forcing, and is limited to the water column and smoothed with
+``remora.kpp_shapiro`` as the surface layer is. In the layer, :math:`K_v` and :math:`K_t` follow
+the K-profile of the surface layer, matched to the coefficients at :math:`h`. Where the surface
+layer also reaches, each coefficient is the larger of the two layers' values. There is no
+nonlocal transport.
+
+The height of the layer is the 2D plotfile variable ``hbbl`` (the height of its top, negative
+below the surface). Checkpoints store it.
+
 Differences from ROMS
 ~~~~~~~~~~~~~~~~~~~~~
 
-REMORA fixes two suspected ROMS bugs:
+REMORA fixes three suspected ROMS bugs:
 
 - ROMS gives the nonlocal salinity flux the opposite sign of the temperature flux, so under
   convection it carries the surface salt flux upward. REMORA gives both the sign of Large et al.
   (1994), which carries the flux downward.
+- The cubic shape functions must match the slope of the coefficient at the edge of the layer.
+  Under stable forcing the velocity scale falls with distance from the boundary, which adds
+  :math:`5 \max(B_f(h), 0)\, K / u_*^4` to the slope :math:`\partial G/\partial\sigma` at
+  :math:`\sigma = 1`, as in CVMix. ROMS multiplies this term by :math:`\kappa`, and in the
+  surface layer subtracts it, so its profiles do not match the slope there. REMORA uses the term
+  that matches.
 - ROMS filters :math:`h` in place, so a tile can read a neighbour's already filtered values.
   REMORA filters a copy, so the result does not depend on the tiling.
 
@@ -220,6 +250,7 @@ REMORA also differs from ROMS by design:
   :math:`\alpha/\beta` whenever double diffusion is on.
 
 These ROMS details are kept: convection is added after the matching to the interior; the
-w-level just above the base of the layer keeps its interior value; and the first step starts
-from a layer of zero depth.
+w-level just above the base of the surface layer keeps its interior value; the first step starts
+from a surface layer of zero depth and a bottom layer whose top is at :math:`z = 0`; and the
+buoyancy fluxes of the bottom layer use :math:`\alpha` and :math:`\beta` at the surface.
 
