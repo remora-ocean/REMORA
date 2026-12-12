@@ -895,9 +895,14 @@ add_test_r_selfdiffer(Seamount_ML_uniform_salt_control "remora_exec" "plt00010"
 # faces. check_cf_avgdown recomputes it the way ROMS does and aborts past check_cf_tol, so
 # reaching the printed line, which it prints only once the fine velocity is nonzero, is the
 # assertion. Ratio 5, the smallest at which the stencil is wider than one fine face on each
-# side of the coarse face: 7e-16 relative, against 1.9 (2.6e-4 m/s) for a half-width of 1.
+# side of the coarse face: 7e-16 relative, against a tolerance of 1e-12.
 compose_test_input(Seamount_ML_r5_avgdown Seamount)
 add_test_log(Seamount_ML_r5_avgdown "remora_exec" "CF average-down stencil")
+# The same with land under part of the stencil, for x-faces and y-faces, where the mean is over
+# the wet fine faces only, and with ubar and vbar checked too: 6e-16 relative, against a
+# tolerance of 1e-12.
+compose_test_input(DogboneAnalytic_MLmask_r5_avgdown DogboneAnalytic_MLmask)
+add_test_log(DogboneAnalytic_MLmask_r5_avgdown "remora_exec" "CF average-down stencil")
 
 # The cached coarse-fine fills, checked against a recomputation on every replay
 # (remora.cf_2d_fill_cache = 2 aborts on any difference): three levels with a regrid every
