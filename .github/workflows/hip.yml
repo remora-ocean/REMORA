@@ -9,11 +9,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The build job is a required check, so a paths-ignore filter would leave it
+  # pending on PRs that change only documentation or the generated inputs_generic.
+  # This job decides instead, and a job skipped by its if: condition counts as passed.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+    - uses: dorny/paths-filter@v3
+      id: filter
+      with:
+        predicate-quantifier: every
+        filters: |
+          code:
+            - "**"
+            - "!Docs/**"
+            - "!paper/**"
+            - "!**/*.md"
+            - "!README.rst"
+            - "!Exec/Generic/inputs_generic"
+
   # MPI_C is broken since HIP 4.1
   # https://gitlab.kitware.com/cmake/cmake/-/issues/21968
   # https://github.com/ROCm-Developer-Tools/HIP/issues/2246
   Build-And-Test-HIP:
     name: HIP ROCm GFortran@9.3 C++20 [tests]
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     # Have to have -Wno-deprecated-declarations due to deprecated atomicAddNoRet
     # Have to have -Wno-gnu-zero-variadic-macro-arguments to avoid

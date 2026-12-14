@@ -1,6 +1,13 @@
 name: Windows
 
-on: [pull_request]
+on:
+  pull_request:
+    paths-ignore:
+      - "Docs/**"
+      - "paper/**"
+      - "**/*.md"
+      - "README.rst"
+      - "Exec/Generic/inputs_generic"
 
 concurrency:
   group: ${{ github.ref }}-${{ github.head_ref }}-windows

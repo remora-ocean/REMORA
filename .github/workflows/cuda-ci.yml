@@ -10,9 +10,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The build job is a required check, so a paths-ignore filter would leave it
+  # pending on PRs that change only documentation or the generated inputs_generic.
+  # This job decides instead, and a job skipped by its if: condition counts as passed.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+    - uses: dorny/paths-filter@v3
+      id: filter
+      with:
+        predicate-quantifier: every
+        filters: |
+          code:
+            - "**"
+            - "!Docs/**"
+            - "!paper/**"
+            - "!**/*.md"
+            - "!README.rst"
+            - "!Exec/Generic/inputs_generic"
+
   cuda-build:
     runs-on: ubuntu-24.04
-    name: CUDA v${{matrix.cuda_ver}}
+    # A literal name: a job skipped by its if: condition reports its name unexpanded,
+    # and the required check is named "CUDA v12.6".
+    name: CUDA v12.6
+    needs: changes
+    # Manual runs skip the changes job and always build.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') }}
     strategy:
       matrix:
         cuda_pkg: [12-6]
