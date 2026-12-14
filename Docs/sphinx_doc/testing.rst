@@ -38,12 +38,12 @@ While performing a ``cmake -LAH ..`` command will give descriptions of every opt
 
 **REMORA_ENABLE_TESTS** -- enables the base level regression test suite that will check whether each test will run its executable to completion successfully, and the unit tests in ``Tests/Unit``
 
-**REMORA_DATA_DIR** -- path to a checkout of `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_. In a build with ``REMORA_ENABLE_PNETCDF``, it adds the IdealMiniGrid, IdealRivGrid and BioToy tests, which read the NetCDF files in its ``IdealMiniGrid``, ``IdealRivGrid`` and ``BioToy`` directories (see :ref:`sec:ci-netcdf-data-tests`). Only those directories are needed:
+**REMORA_DATA_DIR** -- path to a checkout of `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_. In a build with ``REMORA_ENABLE_PNETCDF``, it adds the IdealMiniGrid, IdealRivGrid, BioToy and Dogbone tests, which read the NetCDF files in its ``IdealMiniGrid``, ``IdealRivGrid``, ``BioToy`` and ``Dogbone`` directories (see :ref:`sec:ci-netcdf-data-tests`). Only those directories are needed:
 
 ::
 
   git clone --depth 1 --filter=blob:none --sparse https://github.com/remora-ocean/REMORA-data.git
-  git -C REMORA-data sparse-checkout set IdealMiniGrid IdealRivGrid BioToy
+  git -C REMORA-data sparse-checkout set IdealMiniGrid IdealRivGrid BioToy Dogbone
 
 
 Building the Tests

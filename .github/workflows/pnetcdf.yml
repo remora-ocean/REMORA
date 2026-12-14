@@ -106,7 +106,7 @@ jobs:
       run: |
         git clone --depth 1 --filter=blob:none --sparse \
           https://github.com/remora-ocean/REMORA-data.git ${{runner.workspace}}/REMORA-data
-        git -C ${{runner.workspace}}/REMORA-data sparse-checkout set IdealMiniGrid IdealRivGrid BioToy
+        git -C ${{runner.workspace}}/REMORA-data sparse-checkout set IdealMiniGrid IdealRivGrid BioToy Dogbone
 
     - name: Configure CMake
       run: |

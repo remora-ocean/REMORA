@@ -1286,10 +1286,9 @@ if (REMORA_ENABLE_PNETCDF)
 endif ()
 
 #=============================================================================
-# IdealMiniGrid, IdealRivGrid and BioToy: grid, initial state, boundary data, forcing,
-# climatology, rivers and biology read from the NetCDF files in REMORA-data (REMORA_DATA_DIR).
-# Each case is an input from Exec/ with the test's additions, run to step 100 as in the nightly
-# suite.
+# IdealMiniGrid, IdealRivGrid, BioToy and Dogbone: grid, initial state, boundary data,
+# forcing, climatology, rivers and biology read from the NetCDF files in REMORA-data
+# (REMORA_DATA_DIR). Each case is an input from Exec/ with the test's additions.
 #=============================================================================
 
 # Link the NetCDF files in REMORA-data's DATA_SUBDIR into the test's run directory and into each
@@ -1433,6 +1432,18 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/BioToy")
         alkalinity    2350.1088867     2352.677002)
 elseif (REMORA_ENABLE_PNETCDF)
     message(STATUS "REMORA_DATA_DIR does not hold BioToy; skipping the BioToy tests")
+endif ()
+
+# The dogbone channel read from a NetCDF grid and initial state must agree with DogboneAnalytic,
+# which sets up the same channel analytically, on one level and with a level refined by 3.
+if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/Dogbone")
+    foreach (test Dogbone Dogbone_ML)
+        compose_test_input_from_file(${test} ${PROJECT_SOURCE_DIR}/Exec/Dogbone/inputs)
+        link_remora_data(Dogbone ${test})
+        add_test_equiv(${test} analytic "remora_exec" "plt00010" "plt_analytic00010")
+    endforeach ()
+elseif (REMORA_ENABLE_PNETCDF)
+    message(STATUS "REMORA_DATA_DIR does not hold Dogbone; skipping the Dogbone tests")
 endif ()
 
 #=============================================================================

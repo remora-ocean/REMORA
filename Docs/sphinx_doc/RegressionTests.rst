@@ -28,7 +28,7 @@ the error raised when PnetCDF support is unavailable.
 
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
 `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, also add tests that read its
-IdealMiniGrid, IdealRivGrid and BioToy files (see :ref:`sec:ci-netcdf-data-tests`).
+IdealMiniGrid, IdealRivGrid, BioToy and Dogbone files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
 ``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
@@ -865,6 +865,20 @@ tracers, and bulk-flux forcing that varies only in time. They are registered whe
 +---------------------------------+----------+---------------------------------------------------------+
 | BioToy_init                     | 4 4 30   | the initial temperature, salinity and Fennel tracers    |
 |                                 |          | have the extrema of the initial-state file              |
++---------------------------------+----------+---------------------------------------------------------+
+
+The Dogbone tests run ``Exec/Dogbone/inputs`` for 10 steps on REMORA-data's ``Dogbone`` grid and
+initial state, and require the run to agree with ``DogboneAnalytic``, which sets up the same
+channel analytically (``analytic.i`` in the test directory). They are registered when
+``REMORA_DATA_DIR`` holds that directory, which the PnetCDF PR workflow also clones.
+
++---------------------------------+----------+---------------------------------------------------------+
+| Test                            | n_cell   | Covers                                                  |
++=================================+==========+=========================================================+
+| Dogbone                         | 42 15 10 | grid metrics, depth, mask and initial state from files  |
++---------------------------------+----------+---------------------------------------------------------+
+| Dogbone_ML                      | 42 15 10 | the same with a level refined by 3 where the flow is    |
+|                                 |          | fast, whose metrics come from level 0                   |
 +---------------------------------+----------+---------------------------------------------------------+
 
 .. _sec:ci-netcdf-output-tests:
