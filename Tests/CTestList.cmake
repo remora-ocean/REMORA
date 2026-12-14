@@ -1336,6 +1336,12 @@ if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE)
                        "dogbone_his_d01.nc" "" "amr.max_grid_size=8")
     add_test_nc_history_restart(DogboneAnalytic_nc_history_restart DogboneAnalytic_nc_history
                                 "remora_exec" "dogbone_his_d01.nc" 5)
+    # Output every 30 s of model time is output every 5 steps of 6 s, so the files must agree.
+    # The run is 15 steps, so a record between the first and the last is due by time alone:
+    # the last step is written in any case.
+    add_test_nc_layout(DogboneAnalytic_nc_plot_int_time DogboneAnalytic_nc_history
+                       "remora_exec" "dogbone_his_d01.nc" "remora.max_step=15"
+                       "remora.max_step=15 remora.plot_int=-1 remora.plot_int_time=30.0")
 endif ()
 # A refined patch against the walls must keep the ring in its grow cells beyond the domain.
 # Injected from level 0, or evaluated on level 1 by hires_grid_level, the mask is the same, so

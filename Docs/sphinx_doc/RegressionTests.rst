@@ -21,10 +21,10 @@ advection floors, implicit-solve floors, and the stability limiter against indep
 reference calculations. A Seamount case checks tile independence, and moving-patch
 cases check adaptive restart in lockstep and subcycling; see :ref:`gls-closure-tests`.
 
-PnetCDF builds register 160 regression tests. They add two cases that read the
+PnetCDF builds register 161 regression tests. They add two cases that read the
 refinement grid from NetCDF (see :ref:`sec:ci-tagging-tests`) and a boundary-nudging
 check. They run seven tidal boundary tests in place of the check for the error
-raised when PnetCDF support is unavailable. Three tests check NetCDF history
+raised when PnetCDF support is unavailable. Four tests check NetCDF history
 output (see :ref:`sec:ci-netcdf-output-tests`).
 
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
@@ -828,7 +828,7 @@ NetCDF output tests
 -------------------
 
 These write the masked ``DogboneAnalytic_maskring`` case as a NetCDF history file
-(``remora.plotfile_type = netcdf``) with three records, at steps 0, 5 and 10, and compare history
+(``remora.plotfile_type = netcdf``) with records every 5 steps, and compare history
 files with PnetCDF's ``ncmpidiff`` (see :ref:`Testing`). They run in every PnetCDF build where CMake
 finds ``ncmpidiff``, and need no REMORA-data files.
 
@@ -844,6 +844,10 @@ finds ``ncmpidiff``, and need no REMORA-data files.
 | DogboneAnalytic_nc_history_restart | 42 15 16 | a run restarted from its step-5 checkpoint continues |
 |                                    |          | the history file at the right record and ends with   |
 |                                    |          | the continuous run's file                            |
++------------------------------------+----------+------------------------------------------------------+
+| DogboneAnalytic_nc_plot_int_time   | 42 15 16 | over 15 steps, output every 30 s of model time       |
+|                                    |          | (``remora.plot_int_time``) writes the same file as   |
+|                                    |          | output every 5 steps of 6 s                          |
 +------------------------------------+----------+------------------------------------------------------+
 
 
