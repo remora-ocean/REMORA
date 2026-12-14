@@ -1230,10 +1230,10 @@ if (REMORA_ENABLE_PNETCDF)
 endif ()
 
 #=============================================================================
-# IdealMiniGrid and IdealRivGrid: grid, initial state, boundary data, forcing, climatology and
-# rivers read from the NetCDF files in REMORA-data (REMORA_DATA_DIR). Each case is an input from
-# Exec/IdealMiniGrid or Exec/IdealRivGrid with the test's additions, run to step 100 as in the
-# nightly suite.
+# IdealMiniGrid, IdealRivGrid and BioToy: grid, initial state, boundary data, forcing,
+# climatology, rivers and biology read from the NetCDF files in REMORA-data (REMORA_DATA_DIR).
+# Each case is an input from Exec/ with the test's additions, run to step 100 as in the nightly
+# suite.
 #=============================================================================
 
 # Link the NetCDF files in REMORA-data's DATA_SUBDIR into the test's run directory and into each
@@ -1323,6 +1323,39 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealRivGrid")
                           "remora.do_rivers=true" "remora.do_rivers=false")
 elseif (REMORA_ENABLE_PNETCDF)
     message(STATUS "REMORA_DATA_DIR does not hold IdealRivGrid; skipping the IdealRivGrid tests")
+endif ()
+
+# Fennel biology with its initial state and bulk-flux forcing read from NetCDF files.
+if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/BioToy")
+    set(BIOTOY_BASE ${CMAKE_CURRENT_BINARY_DIR}/test_files/BioToy/BioToy.i)
+    compose_test_input_from_file(BioToy ${PROJECT_SOURCE_DIR}/Exec/BioToy/inputs)
+    link_remora_data(BioToy BioToy)
+    add_test_r(BioToy "remora_exec" "plt00100")
+
+    compose_test_input_from_file(BioToy_restart ${BIOTOY_BASE})
+    link_remora_data(BioToy BioToy_restart runA runB)
+    add_test_restart(BioToy_restart "remora_exec" "plt00100" "chk00050")
+
+    # The initial tracers must be the file's: these are the extrema of bio_toy_ini_fennel
+    # over the domain's 4 x 4 columns, as printed to 11 significant digits.
+    compose_test_input_from_file(BioToy_init ${BIOTOY_BASE})
+    link_remora_data(BioToy BioToy_init)
+    add_test_extrema(BioToy_init "remora_exec" "plt00000" 1e-6
+        temp          3.1440570354     5.9277100563
+        salt          34.870620728     34.921421051
+        NO3           15.007040024     15.055850029
+        NH4           0.18798069656    0.19091920555
+        chlorophyll   0.0046783871949  0.013777149841
+        phytoplankton 0.029044510797   0.042063359171
+        zooplankton   0.00062383821933 0.0010572569445
+        LdetritusN    0.00014021000243 0.0025898949243
+        SdetritusN    0.03883105889    0.04835832864
+        LdetritusC    0.00014021000243 0.0025898949243
+        SdetritusC    0.03883105889    0.04835832864
+        TIC           2109.8149414     2111.2709961
+        alkalinity    2350.1088867     2352.677002)
+elseif (REMORA_ENABLE_PNETCDF)
+    message(STATUS "REMORA_DATA_DIR does not hold BioToy; skipping the BioToy tests")
 endif ()
 
 #=============================================================================

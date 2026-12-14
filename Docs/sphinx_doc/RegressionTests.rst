@@ -28,8 +28,8 @@ raised when PnetCDF support is unavailable. Three tests check NetCDF history
 output (see :ref:`sec:ci-netcdf-output-tests`).
 
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
-`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add fifteen more that read its
-IdealMiniGrid and IdealRivGrid files (see :ref:`sec:ci-netcdf-data-tests`).
+`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add eighteen more that read its
+IdealMiniGrid, IdealRivGrid and BioToy files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
 ``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
@@ -838,6 +838,22 @@ not check that river temperature is read.
 +---------------------------------+----------+---------------------------------------------------------+
 | IdealRivGrid_no_rivers          | 10 16 20 | turning the rivers off with ``remora.do_rivers=false``  |
 |                                 |          | changes the answer                                      |
++---------------------------------+----------+---------------------------------------------------------+
+
+The BioToy tests run ``Exec/BioToy/inputs``, Fennel biology with carbon, denitrification and
+sediment, on REMORA-data's ``BioToy`` files: the grid, the initial state including the biology
+tracers, and bulk-flux forcing that varies only in time. They are registered when
+``REMORA_DATA_DIR`` holds that directory, which the PnetCDF PR workflow also clones.
+
++---------------------------------+----------+---------------------------------------------------------+
+| Test                            | n_cell   | Covers                                                  |
++=================================+==========+=========================================================+
+| BioToy                          | 4 4 30   | 100 steps, against a stored reference                   |
++---------------------------------+----------+---------------------------------------------------------+
+| BioToy_restart                  | 4 4 30   | a restart from step 50 reproduces the continuous run    |
++---------------------------------+----------+---------------------------------------------------------+
+| BioToy_init                     | 4 4 30   | the initial temperature, salinity and Fennel tracers    |
+|                                 |          | have the extrema of the initial-state file              |
 +---------------------------------+----------+---------------------------------------------------------+
 
 .. _sec:ci-netcdf-output-tests:
