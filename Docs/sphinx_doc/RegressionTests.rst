@@ -28,8 +28,8 @@ raised when PnetCDF support is unavailable. Three tests check NetCDF history
 output (see :ref:`sec:ci-netcdf-output-tests`).
 
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
-`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add twelve more that read its
-IdealMiniGrid files (see :ref:`sec:ci-netcdf-data-tests`).
+`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add fifteen more that read its
+IdealMiniGrid and IdealRivGrid files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
 ``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
@@ -778,7 +778,7 @@ NetCDF data tests
 These tests read the grid, initial state, boundary data, wind forcing and climatology from the
 NetCDF files in REMORA-data's ``IdealMiniGrid`` directory. They are registered only in PnetCDF
 builds whose ``REMORA_DATA_DIR`` holds that directory; the PnetCDF PR workflow makes a sparse
-clone of it. Each test is an input from ``Exec/IdealMiniGrid`` with the additions in its test
+clone of it and of ``IdealRivGrid``. Each test is an input from ``Exec/IdealMiniGrid`` with the additions in its test
 directory, and runs 100 steps, as in the nightly suite, unless the table says otherwise. All but
 ``IdealMiniGrid_restart`` and ``IdealMiniGridClim_ML`` compare the final plotfile against a
 stored reference.
@@ -820,6 +820,22 @@ stored reference.
 +---------------------------------+----------+---------------------------------------------------------+
 | IdealMiniGrid_synth_hires       | 10 10 4  | grid and initial state read on level 1 and averaged     |
 |                                 |          | down (``inputs_synth_hires``)                           |
++---------------------------------+----------+---------------------------------------------------------+
+
+The IdealRivGrid tests read rivers, along with the grid, initial state and boundary data, from
+REMORA-data's ``IdealRivGrid`` directory: five sources of fresh water in an ocean of uniform
+temperature and salinity that stays at rest without them. Each runs ``Exec/IdealRivGrid/inputs``
+for 100 steps.
+
++---------------------------------+----------+---------------------------------------------------------+
+| Test                            | n_cell   | Covers                                                  |
++=================================+==========+=========================================================+
+| IdealRivGrid                    | 10 16 20 | rivers from a file, against a stored reference          |
++---------------------------------+----------+---------------------------------------------------------+
+| IdealRivGrid_restart            | 10 16 20 | a restart from step 50 reproduces the continuous run    |
++---------------------------------+----------+---------------------------------------------------------+
+| IdealRivGrid_no_rivers          | 10 16 20 | turning the rivers off with ``remora.do_rivers=false``  |
+|                                 |          | changes the answer                                      |
 +---------------------------------+----------+---------------------------------------------------------+
 
 .. _sec:ci-netcdf-output-tests:

@@ -1213,17 +1213,17 @@ if (REMORA_ENABLE_PNETCDF)
 endif ()
 
 #=============================================================================
-# IdealMiniGrid: grid, initial state, boundary data, forcing and climatology read from the
-# NetCDF files in REMORA-data's IdealMiniGrid directory (REMORA_DATA_DIR). Each case is an
-# input from Exec/IdealMiniGrid with the test's additions, run to step 100 as in the nightly
-# suite.
+# IdealMiniGrid and IdealRivGrid: grid, initial state, boundary data, forcing, climatology and
+# rivers read from the NetCDF files in REMORA-data (REMORA_DATA_DIR). Each case is an input from
+# Exec/IdealMiniGrid or Exec/IdealRivGrid with the test's additions, run to step 100 as in the
+# nightly suite.
 #=============================================================================
 
-# Link the IdealMiniGrid data files into the test's run directory and into each of the
-# subdirectories given after TEST_NAME (runA and runB for add_test_restart), so the inputs can
-# name the files without a path.
-function(link_idealminigrid_data TEST_NAME)
-    file(GLOB data_files ${REMORA_DATA_DIR}/IdealMiniGrid/*.nc)
+# Link the NetCDF files in REMORA-data's DATA_SUBDIR into the test's run directory and into each
+# of the subdirectories given after TEST_NAME (runA and runB for add_test_restart), so the inputs
+# can name the files without a path.
+function(link_remora_data DATA_SUBDIR TEST_NAME)
+    file(GLOB data_files ${REMORA_DATA_DIR}/${DATA_SUBDIR}/*.nc)
     foreach (subdir "." ${ARGN})
         set(run_dir ${CMAKE_CURRENT_BINARY_DIR}/test_files/${TEST_NAME}/${subdir})
         file(MAKE_DIRECTORY ${run_dir})
@@ -1240,16 +1240,16 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
 
     # Clamped boundaries everywhere, with the Salt boundary file
     compose_test_input_from_file(IdealMiniGrid ${IDEALMINIGRID_EXEC_DIR}/inputs)
-    link_idealminigrid_data(IdealMiniGrid)
+    link_remora_data(IdealMiniGrid IdealMiniGrid)
     add_test_r(IdealMiniGrid "remora_exec" "plt00100")
 
     # Variants of IdealMiniGrid
     compose_test_input_from_file(IdealMiniGrid_restart ${IDEALMINIGRID_BASE})
-    link_idealminigrid_data(IdealMiniGrid_restart runA runB)
+    link_remora_data(IdealMiniGrid IdealMiniGrid_restart runA runB)
     add_test_restart(IdealMiniGrid_restart "remora_exec" "plt00100" "chk00050")
     foreach (test IdealMiniGrid_Uvel IdealMiniGrid_NSWall IdealMiniGridMask)
         compose_test_input_from_file(${test} ${IDEALMINIGRID_BASE})
-        link_idealminigrid_data(${test})
+        link_remora_data(IdealMiniGrid ${test})
         add_test_r(${test} "remora_exec" "plt00100")
     endforeach ()
 
@@ -1264,7 +1264,7 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
         list(GET pair 0 test)
         list(GET pair 1 input)
         compose_test_input_from_file(${test} ${IDEALMINIGRID_EXEC_DIR}/${input})
-        link_idealminigrid_data(${test})
+        link_remora_data(IdealMiniGrid ${test})
         add_test_r(${test} "remora_exec" "plt00100")
     endforeach ()
 
@@ -1274,17 +1274,38 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
     # its own reference and differ from IdealMiniGridClim's.
     compose_test_input_from_file(IdealMiniGridClim_varying
                                  ${IDEALMINIGRID_EXEC_DIR}/inputs_clim_nudg)
-    link_idealminigrid_data(IdealMiniGridClim_varying)
+    link_remora_data(IdealMiniGrid IdealMiniGridClim_varying)
     add_test_r_differ(IdealMiniGridClim_varying "remora_exec" "plt00100" IdealMiniGridClim)
 
     # Climatology nudging with a refined patch. The coefficient file covers level 0 only and
     # level 1 must take its coefficients from level 0: reading the file on level 1 aborts,
     # because the file does not fit the patch. The run must finish with the patch made.
     compose_test_input_from_file(IdealMiniGridClim_ML ${IDEALMINIGRID_EXEC_DIR}/inputs_clim_nudg)
-    link_idealminigrid_data(IdealMiniGridClim_ML)
+    link_remora_data(IdealMiniGrid IdealMiniGridClim_ML)
     add_test_cells(IdealMiniGridClim_ML "remora_exec" "plt00010" 1 2560)
 elseif (REMORA_ENABLE_PNETCDF)
     message(STATUS "REMORA_DATA_DIR does not hold IdealMiniGrid; skipping the IdealMiniGrid tests")
+endif ()
+
+# Rivers from a NetCDF file: five sources of fresh water on IdealRivGrid, in an ocean of
+# uniform temperature and salinity that stays at rest without them. IdealRivGrid_no_rivers
+# requires the run to change when the rivers are turned off.
+if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealRivGrid")
+    set(IDEALRIVGRID_BASE ${CMAKE_CURRENT_BINARY_DIR}/test_files/IdealRivGrid/IdealRivGrid.i)
+    compose_test_input_from_file(IdealRivGrid ${PROJECT_SOURCE_DIR}/Exec/IdealRivGrid/inputs)
+    link_remora_data(IdealRivGrid IdealRivGrid)
+    add_test_r(IdealRivGrid "remora_exec" "plt00100")
+
+    compose_test_input_from_file(IdealRivGrid_restart ${IDEALRIVGRID_BASE})
+    link_remora_data(IdealRivGrid IdealRivGrid_restart runA runB)
+    add_test_restart(IdealRivGrid_restart "remora_exec" "plt00100" "chk00050")
+
+    compose_test_input_from_file(IdealRivGrid_no_rivers ${IDEALRIVGRID_BASE})
+    link_remora_data(IdealRivGrid IdealRivGrid_no_rivers runA runB)
+    add_test_r_selfdiffer(IdealRivGrid_no_rivers "remora_exec" "plt00100"
+                          "remora.do_rivers=true" "remora.do_rivers=false")
+elseif (REMORA_ENABLE_PNETCDF)
+    message(STATUS "REMORA_DATA_DIR does not hold IdealRivGrid; skipping the IdealRivGrid tests")
 endif ()
 
 #=============================================================================
