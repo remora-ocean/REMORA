@@ -74,11 +74,12 @@ void check_field (const MultiFab& field, int component, Real expected, const cha
 }
 
 AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-Real profile (int i, int j, int nx, int ny)
+Real profile (int i, int j, int nx)
 {
     i = (i % nx + nx) % nx;
-    j = (j % ny + ny) % ny;
-    return Real(0.01) + Real(0.000001)*(i*i*i + 2*j*j*j);
+    const Real x2 = Real(i)*Real(i), y2 = Real(j)*Real(j);
+    // The quartic gives distinct upstream and centered divergences in the interior.
+    return Real(0.01) + Real(1.e-8)*(x2*x2 + Real(2)*y2*y2);
 }
 
 // Expanded third-order face coefficients from ROMS, independent of the production helper.
@@ -86,38 +87,44 @@ AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
 Real reference_flux (int i, int j, int nx, int ny, int dir, Real transport)
 {
     const int di = dir == 0, dj = dir == 1;
-    if (transport > Real(0)) {
-        return transport * (-profile(i-2*di,j-2*dj,nx,ny) +
-            Real(5)*profile(i-di,j-dj,nx,ny) + Real(2)*profile(i,j,nx,ny))/Real(6);
+    if (dir == 1 && ((j == 0 && transport > Real(0)) ||
+                     (j == ny && transport < Real(0)))) {
+        return transport * Real(0.5) * (profile(i,j-1,nx) + profile(i,j,nx));
     }
-    return transport * (Real(2)*profile(i-di,j-dj,nx,ny) +
-        Real(5)*profile(i,j,nx,ny)-profile(i+di,j+dj,nx,ny))/Real(6);
+    if (transport > Real(0)) {
+        return transport * (-profile(i-2*di,j-2*dj,nx) +
+            Real(5)*profile(i-di,j-dj,nx) + Real(2)*profile(i,j,nx))/Real(6);
+    }
+    return transport * (Real(2)*profile(i-di,j-dj,nx) +
+        Real(5)*profile(i,j,nx)-profile(i+di,j+dj,nx))/Real(6);
 }
 
 void predictor (REMORA& model)
 {
-    const int nx = model.Geom(0).Domain().length(0);
-    const int ny = model.Geom(0).Domain().length(1);
+    const int lev = 1;
+    AMREX_ALWAYS_ASSERT(model.finestLevel() == lev);
+    const int nx = model.Geom(lev).Domain().length(0);
+    const int ny = model.Geom(lev).Domain().length(1);
     const Real H = Real(4), dt = Real(10);
-    model.vec_Hz[0]->setVal(H);
-    model.vec_pm[0]->setVal(Real(1));
-    model.vec_pn[0]->setVal(Real(1));
-    model.vec_msku[0]->setVal(Real(1));
-    model.vec_mskv[0]->setVal(Real(1));
-    MultiFab W(model.vec_tke[0]->boxArray(), model.DistributionMap(0), 1,
-               model.vec_tke[0]->nGrowVect());
+    model.vec_Hz[lev]->setVal(H);
+    model.vec_pm[lev]->setVal(Real(1));
+    model.vec_pn[lev]->setVal(Real(1));
+    model.vec_msku[lev]->setVal(Real(1));
+    model.vec_mskv[lev]->setVal(Real(1));
+    MultiFab W(model.vec_tke[lev]->boxArray(), model.DistributionMap(lev), 1,
+               model.vec_tke[lev]->nGrowVect());
     W.setVal(Real(0));
     for (Real sign : {Real(-1),Real(1)}) {
         const Real u = sign*Real(0.01), v = -sign*Real(0.02);
-        model.vec_Huon[0]->setVal(u);
-        model.vec_Hvom[0]->setVal(v);
+        model.vec_Huon[lev]->setVal(u);
+        model.vec_Hvom[lev]->setVal(v);
         for (int first : {0,1}) {
-            for (MFIter mfi(*model.vec_tke[0]); mfi.isValid(); ++mfi) {
-                auto tke = model.vec_tke[0]->array(mfi);
-                auto gls = model.vec_gls[0]->array(mfi);
+            for (MFIter mfi(*model.vec_tke[lev]); mfi.isValid(); ++mfi) {
+                auto tke = model.vec_tke[lev]->array(mfi);
+                auto gls = model.vec_gls[lev]->array(mfi);
                 ParallelFor(mfi.fabbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k)
                 {
-                    const Real q = profile(i,j,nx,ny);
+                    const Real q = profile(i,j,nx);
                     tke(i,j,k,0) = Real(3)*q;
                     tke(i,j,k,1) = q;
                     tke(i,j,k,2) = Real(-99);
@@ -126,21 +133,21 @@ void predictor (REMORA& model)
                     gls(i,j,k,2) = Real(-99);
                 });
             }
-            model.gls_prestep(0,model.vec_gls[0].get(),model.vec_tke[0].get(),W,
-                model.vec_msku[0].get(),model.vec_mskv[0].get(),1,0,first,0,2,dt);
-            MultiFab error(model.vec_tke[0]->boxArray(),model.DistributionMap(0),2,0);
+            model.gls_prestep(lev,model.vec_gls[lev].get(),model.vec_tke[lev].get(),W,
+                model.vec_msku[lev].get(),model.vec_mskv[lev].get(),1,0,first,0,2,dt);
+            MultiFab error(model.vec_tke[lev]->boxArray(),model.DistributionMap(lev),2,0);
             error.setVal(Real(0));
             for (MFIter mfi(error); mfi.isValid(); ++mfi) {
                 auto err = error.array(mfi);
-                auto tke = model.vec_tke[0]->const_array(mfi);
-                auto gls = model.vec_gls[0]->const_array(mfi);
+                auto tke = model.vec_tke[lev]->const_array(mfi);
+                auto gls = model.vec_gls[lev]->const_array(mfi);
                 ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k)
                 {
                     if (k != 1 && k != 2) { return; }
                     const Real divergence = reference_flux(i+1,j,nx,ny,0,u) -
                         reference_flux(i,j,nx,ny,0,u) + reference_flux(i,j+1,nx,ny,1,v) -
                         reference_flux(i,j,nx,ny,1,v);
-                    const Real q = profile(i,j,nx,ny);
+                    const Real q = profile(i,j,nx);
                     const Real expected = first == 0 ? q-dt/(Real(2)*H)*divergence :
                         Real(5)/Real(3)*q-Real(5)*dt/(Real(6)*H)*divergence;
                     err(i,j,k,0) = tke(i,j,k,2)-expected;

@@ -1320,8 +1320,12 @@ foreach(mode lockstep subcycle)
                                 "chk00003")
 endforeach()
 
-# Manufactured turbulence fields exercise the predictor, implicit solve, and length cap.
-foreach(case predictor bounds solve cap)
+# The refined channel spans the y walls and the index of the coarse north face.
+add_test_run(GLS_correction_predictor Channel_Test_ML_seam remora_gls_correction
+    "remora.n_cell=12 12 3 remora.seam.in_box_hi=50000 300000 0 remora.fixed_dt=10 remora.max_step=0 remora.plot_int=-1 remora.check_int=-1 remora.gls_stability_type=canuto_a test.case=predictor")
+
+# Manufactured columns exercise the advection floors, implicit solve, and length cap.
+foreach(case bounds solve cap)
     set(nz 3)
     if(case STREQUAL "solve")
         set(nz 4)

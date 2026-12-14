@@ -81,21 +81,23 @@ Run ``ctest -R GLS_ --output-on-failure`` for the closure and regrid checks.
 both horizontal axes, masked gradients, and physical-edge extrapolation. It also
 checks the ``Gh`` transition, monotonicity, and the inactive denominator's zero.
 
-``GLS_correction_predictor`` calls the predictor on manufactured fields with
-distinct history components, both signs of transport, and both predictor time
-coefficient sets. ``GLS_correction_bounds`` uses 0.25 m and 4 m layers to activate
-the thickness-weighted floors after horizontal and vertical advection.
+``GLS_correction_predictor`` uses quartic fields to distinguish upstream and
+centered flux divergence in the interior. It checks both transport directions
+and predictor time coefficients on a refined channel, where the coarse north
+face index falls inside the fine domain. ``GLS_correction_bounds`` uses 0.25 m and
+4 m layers to activate the thickness-weighted floors after horizontal and
+vertical advection.
 ``GLS_correction_solve`` uses a three-interface column in which the bottom and
 middle GLS values hit the physical minimum; the upper value must reflect both
 limits during substitution. A second profile keeps the middle value above its floor
 so the bottom limit is checked independently. These manufactured-column tests use a GLS minimum
 of 1e-5 to expose the solve's result without activating the length cap. The physical
 application defaults, including the TKE minimum, are unchanged.
-The references use the expanded stencil and independently evaluated column equations
-from the three closure files changed by `ROMS PR 51, commit e24c27db
-<https://github.com/myroms/roms/commit/e24c27dbe5074013971ca4c1a452de59f93b2f86>`_.
-Vegetation, Kantha--Clayson options and tracer-diffusion changes from the PR merge
-are outside this correction. MY25 uses the same GLS predictor with p=0, m=n=1.
+The tests use an expanded upstream stencil and independently evaluated column
+equations from the ROMS closure in COAWST v3.9. The solve reference applies the
+minimum during substitution, following `gls_corstep.F
+<https://github.com/DOI-USGS/COAWST/blob/457b5819034f2b3ba33a1ced02a0f4f6c08fc262/ROMS/Nonlinear/gls_corstep.F#L1058-L1063>`_.
+MY25 uses the same GLS predictor with p=0, m=n=1.
 
 ``GLS_correction_cap`` checks the physical length scale against 0.4 times total
 water depth with the cap active; ``GLS_correction_cap_disabled`` checks the existing
@@ -125,8 +127,10 @@ These tests need no NetCDF files or gold plotfiles and run with invalid-operatio
 Whole-run comparison with ROMS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use a ROMS build containing PR 51 (for example commit ``e24c27db``), with
-``GLS_MIXING`` enabled and ``K_C4ADVECTION`` disabled. Match the stability function,
+Use the ROMS code from `COAWST v3.9, commit 457b581
+<https://github.com/DOI-USGS/COAWST/tree/457b5819034f2b3ba33a1ced02a0f4f6c08fc262>`_,
+with ``GLS_MIXING`` enabled and ``K_C4ADVECTION`` disabled. This revision applies
+the GLS minimum during substitution. Match the stability function,
 closure parameters, minima and 0.4-times-depth cap. An upwelling comparison also
 needs matching gravity, vertical coordinates, advection, diffusion, wind stress,
 boundary conditions and time steps. ROMS spline vertical diffusion and viscosity

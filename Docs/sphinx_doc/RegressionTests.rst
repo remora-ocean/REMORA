@@ -4,32 +4,35 @@
 Regression Tests
 ================
 
-There are currently 73 regression tests which are run as part of every PR on a range of architectures:
+CTest registers 136 tests labelled ``regression`` in a build without PnetCDF.
 
-* 22 that compare a plotfile against a stored reference;
-* 6 that compare two runs of the model against each other, or a run against its own initial state, and
-  need no reference;
-* 6 that assert values against an external reference;
-* 10 that assert the structure of the refined grid;
-* 8 that assert how far an integrated quantity drifts over a run;
-* 8 that assert a run reaches a behavior it reports in its log;
-* 13 that assert a misconfigured input fails for the stated reason.
+* 24 compare a plotfile against a stored reference.
+* 42 compare model outputs across runs, including layout, option, and restart checks.
+* 7 check field extrema against reference values.
+* 10 check the structure of the refined grid.
+* 8 check how far an integrated quantity drifts during a run.
+* 11 check whether the run log contains a specified message.
+* 22 check that a misconfigured input fails for the stated reason.
+* 10 run cases with built-in assertions, and 1 checks that a run writes a plotfile.
+* 1 checks GLS flux and stability arithmetic.
 
 The GLS correction checks additionally test upstream fluxes, thickness-weighted
 advection floors, implicit-solve floors, and the stability limiter against independent
 reference calculations. A Seamount case checks tile independence, and moving-patch
 cases check adaptive restart in lockstep and subcycling; see :ref:`gls-closure-tests`.
 
-PnetCDF builds add two more that assert the structure of the refined grid, read from a NetCDF grid
-file's ``refinement`` variable (see :ref:`sec:ci-tagging-tests`).
+PnetCDF builds register 146 regression tests. They add two cases that read the
+refinement grid from NetCDF (see :ref:`sec:ci-tagging-tests`) and a boundary-nudging
+check. They run seven tidal boundary tests in place of the check for the error
+raised when PnetCDF support is unavailable.
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
 `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add ten more that read its
 IdealMiniGrid files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
 ``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
-The ``GLS_math`` unit test is also labelled ``regression``. PnetCDF builds additionally
-register ``NCFormats`` and ``TidalBoundaryReader``.
+``GLS_math`` also carries the ``regression`` label. PnetCDF builds additionally
+register ``NCFormats`` with both labels and ``TidalBoundaryReader`` as a unit test.
 The PnetCDF PR workflow runs both regression and unit tests; the other PR workflows select
 regression tests. These CMake builds use AMReX from the submodule. See :ref:`Testing` for
 local test commands and the assertions each test uses. Model regression tests use two MPI ranks
