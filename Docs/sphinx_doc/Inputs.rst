@@ -1755,8 +1755,8 @@ masked gradients and the ROMS physical-edge gradient extrapolation. During
 advection, the TKE and GLS minima are multiplied by the interface thickness because
 the transported quantities are thickness weighted. During implicit substitution,
 physical GLS minima are applied before each value enters the next interface,
-as in `the ROMS corrector in COAWST v3.9
-<https://github.com/DOI-USGS/COAWST/blob/457b5819034f2b3ba33a1ced02a0f4f6c08fc262/ROMS/Nonlinear/gls_corstep.F#L1058-L1063>`_.
+as in lines 1058 to 1063 of `the ROMS corrector in COAWST v3.9
+<https://github.com/DOI-USGS/COAWST/blob/457b5819034f2b3ba33a1ced02a0f4f6c08fc262/ROMS/Nonlinear/gls_corstep.F>`_.
 The ``Gh`` stability limiter applies its quadratic correction only above
 ``gls_Ghcri``.
 The default length cap is 0.4 times total water depth, including in unstratified

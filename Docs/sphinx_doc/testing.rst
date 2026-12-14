@@ -95,8 +95,8 @@ of 1e-5 to expose the solve's result without activating the length cap. The phys
 application defaults, including the TKE minimum, are unchanged.
 The tests use an expanded upstream stencil and independently evaluated column
 equations from the ROMS closure in COAWST v3.9. The solve reference applies the
-minimum during substitution, following `gls_corstep.F
-<https://github.com/DOI-USGS/COAWST/blob/457b5819034f2b3ba33a1ced02a0f4f6c08fc262/ROMS/Nonlinear/gls_corstep.F#L1058-L1063>`_.
+minimum during substitution, following lines 1058 to 1063 of `gls_corstep.F
+<https://github.com/DOI-USGS/COAWST/blob/457b5819034f2b3ba33a1ced02a0f4f6c08fc262/ROMS/Nonlinear/gls_corstep.F>`_.
 MY25 uses the same GLS predictor with p=0, m=n=1.
 
 ``GLS_correction_cap`` checks the physical length scale against 0.4 times total
