@@ -1,33 +1,33 @@
 ===============================================================================
  REMORA Job Information
 ===============================================================================
-inputs file: /private/tmp/remora-pr892/Tests/test_files/Channel_Test_ML_seam/Channel_Test_ML_seam.i
+inputs file: /private/tmp/remora-gls-891.aPWEGO/source/Tests/test_files/Channel_Test_ML_seam/Channel_Test_ML_seam.i
 
 number of MPI processes: 1
 
-CPU time used since start of simulation (CPU-hours): 0.00640662
+CPU time used since start of simulation (CPU-hours): 0.000340531
 
 ===============================================================================
  Plotfile Information
 ===============================================================================
-output data / time: Wed Nov 18 14:08:06 2026
-output dir:         /private/tmp/remora-891-gold/Channel_Test_ML_seam
+output data / time: Mon Dec 14 12:36:02 2026
+output dir:         /private/tmp/remora-gls-891.aPWEGO/merge-channel/serial
 
 
 ===============================================================================
  Build Information
 ===============================================================================
-build date:    Nov 18 2026 14:07:32
+build date:    Dec 14 2026 12:34:24
 build machine: macOS WE52845 26.7.3 25G342 arm64
-build dir:     /tmp/remora-pr892/BuildDebug/Exec
-AMReX dir:     /tmp/remora-pr892/Submodules/AMReX
+build dir:     /tmp/remora-gls-891.aPWEGO/gcc-release/Exec
+AMReX dir:     /tmp/remora-gls-891.aPWEGO/source/Submodules/AMReX
 
-COMP:          AppleClang
-COMP version:  21.0.0.21000334
+COMP:          GNU
+COMP version:  15.2.0
 
 
-REMORA       git hash: 74c2a732dee3-dirty
-AMReX       git hash: 26.11
+REMORA       git hash: v1.7-395-g289a8640824e
+AMReX       git hash: 26.11-124-g1dfb2b721f04
 
 
 ===============================================================================
@@ -87,7 +87,7 @@ amrex.handle_sigill = true
 amrex.handle_sigint = true
 amrex.handle_sigsegv = true
 amrex.handle_sigterm = false
-amrex.init_snan = true
+amrex.init_snan = false
 amrex.mf.alloc_single_chunk = false
 amrex.signal_handling = true
 amrex.the_arena_defragmentation = true
@@ -167,11 +167,11 @@ remora.cf_set_2d_bcs = 1
 remora.cf_time_interp_zeta = 1
 remora.cfl = 0.80000000000000004
 remora.change_max = 1.1000000000000001
+remora.check_cf_avgdown = 0
 remora.check_cf_metrics = 0
 remora.check_cf_tol = 9.9999999999999998e-13
 remora.check_file = chk
 remora.check_int = -57600
-remora.check_int = -1
 remora.check_int_time = -1.0
 remora.check_mask_consistency = true
 remora.check_plot_z = 0
@@ -227,6 +227,7 @@ remora.init_ana_T = false
 remora.init_l0int_T = true
 remora.init_l1ad_T = false
 remora.is_periodic = 1 0 0
+remora.jerlov_type = "I"
 remora.load_balance = "sfc"
 remora.load_balance_land_weight = 1.0
 remora.longwave_down = false
@@ -247,7 +248,6 @@ remora.output_forcing = false
 remora.pair_type = "constant"
 remora.plot_file = plt
 remora.plot_int = 10
-remora.plot_int = 10
 remora.plot_int_time = -1.0
 remora.plot_vars_3d = salt temp x_velocity y_velocity z_velocity
 remora.plotfile_type = amrex
@@ -267,6 +267,7 @@ remora.scaled_to_grid_amr_scaling = "none"
 remora.seam.in_box_hi = 50000. 150000. 0.
 remora.seam.in_box_lo = 0. 0. -50.
 remora.seam.max_level = 1
+remora.shortwave_penetration = false
 remora.smflux_type = "analytic"
 remora.start_time = 0.0
 remora.stop_time = 1.7976931348623157e+308
@@ -278,6 +279,7 @@ remora.tair_type = "constant"
 remora.tcline = 25.0
 remora.theta_b = 0.0
 remora.theta_s = 3.0
+remora.tide_type = "none"
 remora.time_interp_flux = false
 remora.time_ref = 0.0
 remora.tnu2_salt = 0.0
