@@ -1350,6 +1350,14 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
     link_remora_data(IdealMiniGrid IdealMiniGridClim_varying)
     add_test_r_differ(IdealMiniGridClim_varying "remora_exec" "plt00100" IdealMiniGridClim)
 
+    # Wind and air temperature on a lat-lon grid, interpolated to a rotated model grid and
+    # turned to its directions, must agree with the same forcing given on the model grid.
+    compose_test_input_from_file(IdealMiniGrid_frc_latlon
+                                 ${IDEALMINIGRID_EXEC_DIR}/inputs_frc_latlon)
+    link_remora_data(IdealMiniGrid IdealMiniGrid_frc_latlon)
+    add_test_equiv(IdealMiniGrid_frc_latlon reference "remora_exec" "plt_latlon00010"
+                   "plt_reference00010")
+
     # Climatology nudging with a refined patch. The coefficient file covers level 0 only and
     # level 1 must take its coefficients from level 0: reading the file on level 1 aborts,
     # because the file does not fit the patch. The run must finish with the patch made.

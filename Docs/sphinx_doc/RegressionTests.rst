@@ -28,7 +28,7 @@ raised when PnetCDF support is unavailable. Seven tests check NetCDF history
 output (see :ref:`sec:ci-netcdf-output-tests`).
 
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
-`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add eighteen more that read its
+`REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add nineteen more that read its
 IdealMiniGrid, IdealRivGrid and BioToy files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
@@ -780,8 +780,8 @@ NetCDF files in REMORA-data's ``IdealMiniGrid`` directory. They are registered o
 builds whose ``REMORA_DATA_DIR`` holds that directory; the PnetCDF PR workflow makes a sparse
 clone of it. Each test is an input from ``Exec/IdealMiniGrid`` with the additions in its test
 directory, and runs 100 steps, as in the nightly suite, unless the table says otherwise. All but
-``IdealMiniGrid_restart``, ``IdealMiniGridClim_ML`` and ``IdealMiniGrid_ML_restart_layout``
-compare the final plotfile against a stored reference.
+``IdealMiniGrid_restart``, ``IdealMiniGrid_frc_latlon``, ``IdealMiniGridClim_ML`` and
+``IdealMiniGrid_ML_restart_layout`` compare the final plotfile against a stored reference.
 
 +---------------------------------+----------+---------------------------------------------------------+
 | Test                            | n_cell   | Covers                                                  |
@@ -805,6 +805,11 @@ compare the final plotfile against a stored reference.
 | IdealMiniGrid_CFO_Salt          | 10 16 20 | Orlanski radiation with nudging (``inputs_cf_orlanski``)|
 +---------------------------------+----------+---------------------------------------------------------+
 | IdealMiniGridWind               | 10 16 20 | wind stress from a forcing file (``inputs_frc``)        |
++---------------------------------+----------+---------------------------------------------------------+
+| IdealMiniGrid_frc_latlon        | 10 16 20 | wind and air temperature on a lat-lon grid, interpolated|
+|                                 |          | to a rotated grid and turned to its directions, agree   |
+|                                 |          | with the same forcing on the model grid; 10 steps       |
+|                                 |          | (``inputs_frc_latlon``, files in ``Tests/test_files``)  |
 +---------------------------------+----------+---------------------------------------------------------+
 | IdealMiniGridClim               | 10 16 20 | climatology nudging, with the climatology and nudging   |
 |                                 |          | coefficients from files (``inputs_clim_nudg``)          |

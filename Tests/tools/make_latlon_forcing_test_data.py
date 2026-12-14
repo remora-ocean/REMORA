@@ -4,7 +4,8 @@
 Two subcommands:
 
     make   write a forcing file on a coarse rectilinear lat-lon grid covering a model grid
-           file, and optionally a copy of the grid file with a nonzero, varying ``angle``
+           file, and optionally a copy of the grid file with a nonzero, varying ``angle`` and
+           the same Tair and winds on the model grid
     check  compare the forcing REMORA wrote to its NetCDF history file with the fields the
            make step wrote, interpolated and rotated exactly
 
@@ -27,6 +28,13 @@ Usage, from a directory holding the IdealMiniGrid files of the remora-data repos
             --rotated-grid idmini_grd_rotated.nc
     remora_exec Exec/IdealMiniGrid/inputs_frc_latlon
     python3 Tests/tools/make_latlon_forcing_test_data.py check plt_latlon_his_d01.nc
+
+The ctest IdealMiniGrid_frc_latlon uses the files in Tests/test_files/IdealMiniGrid_frc_latlon,
+made with
+
+    python3 Tests/tools/make_latlon_forcing_test_data.py make \\
+            --grid idmini_grd_v1_classic64.nc --out idmini_frc_latlon.nc \\
+            --rotated-grid idmini_grd_rotated.nc --model-grid-out reference.nc
 
 Files are written as 64-bit offset classic (CDF-2), which PnetCDF reads. Needs numpy and
 netCDF4. This is a developer tool: it is not wired into CMake and is not run by CI.
@@ -130,6 +138,36 @@ def make(args):
         rot.close()
         print(f"wrote {args.rotated_grid}: angle {angle.min():g} to {angle.max():g} rad")
 
+    if args.model_grid_out:
+        # The same forcing on the model grid's rho points, the boundary ring included, with the
+        # winds already turned to the grid directions, as REMORA reads a file on its own grid.
+        # The angle is the rotated grid's when one is written, else the grid's own.
+        lon_m = np.asarray(grid["lon_rho"][:])
+        lat_m = np.asarray(grid["lat_rho"][:])
+        if args.rotated_grid:
+            a = angle
+        elif "angle" in grid.variables:
+            a = np.asarray(grid["angle"][:])
+        else:
+            a = np.zeros_like(lon_m)
+        fm = fields(continuous_lon(lon_m, center), lat_m)
+        c, s = np.cos(a), np.sin(a)
+        grid_fields = {"Tair": fm["Tair"],
+                       "Uwind": fm["Uwind"] * c + fm["Vwind"] * s,
+                       "Vwind": -fm["Uwind"] * s + fm["Vwind"] * c}
+        mg = netCDF4.Dataset(args.model_grid_out, "w", format="NETCDF3_64BIT_OFFSET")
+        mg.createDimension("wind_time", 2)
+        mg.createDimension("eta_rho", lon_m.shape[0])
+        mg.createDimension("xi_rho", lon_m.shape[1])
+        t = mg.createVariable("wind_time", "f8", ("wind_time",))
+        t[:] = [0.0, 3650.0]
+        t.units = "days since 2020-01-01"
+        for name, data in grid_fields.items():
+            v = mg.createVariable(name, "f8", ("wind_time", "eta_rho", "xi_rho"))
+            v[:] = np.broadcast_to(data, (2,) + data.shape)
+        mg.close()
+        print(f"wrote {args.model_grid_out}: Tair, Uwind and Vwind on the model grid")
+
 
 def check(args):
     h = netCDF4.Dataset(args.history)
@@ -189,6 +227,8 @@ def main():
     pm.add_argument("--lon360", action="store_true", help="store longitude in [0, 360)")
     pm.add_argument("--flip-lat", action="store_true", help="store latitude decreasing, as ERA5 does")
     pm.add_argument("--rotated-grid", help="also write a copy of the grid with angle = 0.1 + 0.01 i + 0.02 j")
+    pm.add_argument("--model-grid-out",
+                    help="also write Tair, Uwind and Vwind on the model grid, winds in grid directions")
     pm.set_defaults(func=make)
 
     pc = sub.add_parser("check", help="compare a history file with the exact fields")

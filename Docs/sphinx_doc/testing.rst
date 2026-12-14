@@ -363,9 +363,10 @@ The PnetCDF PR workflow runs both the regression and unit labels, including ``Ti
 ``TidalBoundaryReader``. Tidal model variants also check clamped elevation and tangential
 velocities, mixed Flather/outflow sides with clamped elevation, and unused-tide warnings.
 
-The lat-lon forcing interpolation as a whole needs PnetCDF and data files, so it is not in ctest; the developer
-lane ``Exec/IdealMiniGrid/inputs_frc_latlon`` and ``Tests/tools/make_latlon_forcing_test_data.py``
-make a lat-lon forcing file and a rotated grid, run, and check the result exactly.
+The lat-lon forcing interpolation as a whole is tested by ``IdealMiniGrid_frc_latlon`` (see
+:ref:`sec:ci-netcdf-data-tests`), in PnetCDF builds with ``REMORA_DATA_DIR``. Its files come from
+``Tests/tools/make_latlon_forcing_test_data.py``, which also checks a run's forcing against the
+exact fields for other decks.
 
 Regenerating gold files
 ~~~~~~~~~~~~~~~~~~~~~~~
