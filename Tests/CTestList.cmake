@@ -1237,8 +1237,8 @@ endif ()
 #=============================================================================
 
 # Link the NetCDF files in REMORA-data's DATA_SUBDIR into the test's run directory and into each
-# of the subdirectories given after TEST_NAME (runA and runB for add_test_restart), so the inputs
-# can name the files without a path.
+# of the subdirectories given after TEST_NAME (runA and runB for a test that runs twice), so the
+# inputs can name the files without a path.
 function(link_remora_data DATA_SUBDIR TEST_NAME)
     file(GLOB data_files ${REMORA_DATA_DIR}/${DATA_SUBDIR}/*.nc)
     foreach (subdir "." ${ARGN})

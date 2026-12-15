@@ -778,7 +778,7 @@ NetCDF data tests
 These tests read the grid, initial state, boundary data, wind forcing and climatology from the
 NetCDF files in REMORA-data's ``IdealMiniGrid`` directory. They are registered only in PnetCDF
 builds whose ``REMORA_DATA_DIR`` holds that directory; the PnetCDF PR workflow makes a sparse
-clone of it and of ``IdealRivGrid``. Each test is an input from ``Exec/IdealMiniGrid`` with the additions in its test
+clone of it. Each test is an input from ``Exec/IdealMiniGrid`` with the additions in its test
 directory, and runs 100 steps, as in the nightly suite, unless the table says otherwise. All but
 ``IdealMiniGrid_restart`` and ``IdealMiniGridClim_ML`` compare the final plotfile against a
 stored reference.
@@ -824,8 +824,10 @@ stored reference.
 
 The IdealRivGrid tests read rivers, along with the grid, initial state and boundary data, from
 REMORA-data's ``IdealRivGrid`` directory: five sources of fresh water in an ocean of uniform
-temperature and salinity that stays at rest without them. Each runs ``Exec/IdealRivGrid/inputs``
-for 100 steps.
+temperature and salinity that stays at rest without them. They are registered when
+``REMORA_DATA_DIR`` holds that directory, which the PnetCDF PR workflow also clones. Each runs
+``Exec/IdealRivGrid/inputs`` for 100 steps. The rivers are as warm as the ocean, so these tests do
+not check that river temperature is read.
 
 +---------------------------------+----------+---------------------------------------------------------+
 | Test                            | n_cell   | Covers                                                  |
