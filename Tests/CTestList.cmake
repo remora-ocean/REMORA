@@ -411,8 +411,8 @@ function(add_test_nc_history TEST_NAME TEST_EXE NCFILE)
 endfunction(add_test_nc_history)
 
 # Run INPUT_NAME's case, an input written by compose_test_input, with OPTIONS_A and with
-# OPTIONS_B, which change the box layout, and require the two NetCDF history files NCFILE to
-# be identical.
+# OPTIONS_B, two sets of options that must not change the output, such as two box layouts, and
+# require the two NetCDF history files NCFILE to be identical.
 function(add_test_nc_layout TEST_NAME INPUT_NAME TEST_EXE NCFILE OPTIONS_A OPTIONS_B)
 
     setup_test(${INPUT_NAME})
@@ -462,7 +462,8 @@ endfunction(add_test_nc_history_restart)
 
 # Run INPUT_NAME's case with OPTIONS and check the ocean_time records of the history files it
 # writes. Each further argument is "<file>=<t1>,<t2>,...": the file must hold exactly those
-# times, in order, as ncmpidump prints them. See Tests/check_nc_times.sh.
+# times, in order, as ncmpidump prints them. See Tests/check_nc_times.sh. The files are removed
+# before the run, so one left by an earlier run cannot pass.
 function(add_test_nc_times TEST_NAME INPUT_NAME TEST_EXE OPTIONS)
 
     setup_test(${INPUT_NAME})
@@ -470,7 +471,8 @@ function(add_test_nc_times TEST_NAME INPUT_NAME TEST_EXE OPTIONS)
     resolve_test_exe("${TEST_DIR}" "${TEST_EXE}" TEST_EXE)
 
     string(REPLACE ";" " " TIMES_ARGS "${ARGN}")
-    set(test_command sh -c "${MPI_COMMANDS} ${TEST_EXE} ${CMAKE_CURRENT_BINARY_DIR}/test_files/${INPUT_NAME}/${INPUT_NAME}.i ${RUNTIME_OPTIONS} ${OPTIONS} > ${TEST_NAME}.log 2>&1 && ${CMAKE_CURRENT_SOURCE_DIR}/check_nc_times.sh ${NCMPIDUMP_EXE} ${TIMES_ARGS} >> ${TEST_NAME}.log 2>&1")
+    string(REGEX REPLACE "=[^ ]*" "" NCFILES "${TIMES_ARGS}")
+    set(test_command sh -c "rm -f ${NCFILES} && ${MPI_COMMANDS} ${TEST_EXE} ${CMAKE_CURRENT_BINARY_DIR}/test_files/${INPUT_NAME}/${INPUT_NAME}.i ${RUNTIME_OPTIONS} ${OPTIONS} > ${TEST_NAME}.log 2>&1 && ${CMAKE_CURRENT_SOURCE_DIR}/check_nc_times.sh ${NCMPIDUMP_EXE} ${TIMES_ARGS} >> ${TEST_NAME}.log 2>&1")
 
     add_test(${TEST_NAME} ${test_command})
     set_tests_properties(${TEST_NAME}
@@ -1362,8 +1364,8 @@ if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE AND NCMPIDUMP_EXE)
     add_test_nc_history_restart(DogboneAnalytic_nc_history_restart DogboneAnalytic_nc_history
                                 "remora_exec" "dogbone_his_d01.nc" 5)
     # Output every 30 s of model time is output every 5 steps of 6 s, so the files must agree.
-    # The run is 15 steps, so a record between the first and the last is due by time alone:
-    # the last step is written in any case.
+    # It takes 15 steps to test that a record is written exactly plot_int_time after the one
+    # before it: the first is already due 1 s early, and the last step is written in any case.
     add_test_nc_layout(DogboneAnalytic_nc_plot_int_time DogboneAnalytic_nc_history
                        "remora_exec" "dogbone_his_d01.nc" "remora.max_step=15"
                        "remora.max_step=15 remora.plot_int=-1 remora.plot_int_time=30.0")
@@ -1373,8 +1375,8 @@ if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE AND NCMPIDUMP_EXE)
                       "remora.max_step=15 remora.chunk_history_file=true remora.steps_per_history_file=2"
                       "dogbone_his00000_d01.nc=0,30" "dogbone_his00001_d01.nc=60,90")
 
-    # A refined patch, with land in it, ends at the coast; its level's file covers the whole
-    # domain at that level's resolution. Against a stored copy, and on many boxes against few.
+    # The history file of a refined level, whose patch covers part of the domain and has land
+    # and moving water in it: against a stored copy, and with more boxes on both levels
     compose_test_input(DogboneAnalytic_ML_nc_history DogboneAnalytic_MLmask_rr2)
     add_test_nc_history(DogboneAnalytic_ML_nc_history "remora_exec" "dogbone_ml_his_d02.nc")
     add_test_nc_layout(DogboneAnalytic_ML_nc_history_mgs8 DogboneAnalytic_ML_nc_history
