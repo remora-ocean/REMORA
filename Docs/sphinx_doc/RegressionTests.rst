@@ -1087,7 +1087,7 @@ domain says.
 |                                 |          |                                                         |
 |                                 |          | ``coriolis_beta`` are both 0 is rejected                |
 +---------------------------------+----------+---------------------------------------------------------+
-| Seamount_prob_hi_z_abort       | 49 48 13 | a ``prob_hi`` z other than 0 is rejected                |
+| Seamount_prob_hi_z_abort        | 49 48 13 | a ``prob_hi`` z other than 0 is rejected                |
 +---------------------------------+----------+---------------------------------------------------------+
 | Seamount_deep_bathymetry        | 49 48 13 | bathymetry deeper than ``prob_lo`` z (5000 m against    |
 |                                 |          |                                                         |
