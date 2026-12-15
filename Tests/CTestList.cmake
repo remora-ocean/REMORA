@@ -379,11 +379,13 @@ function(add_test_layout TEST_NAME INPUT_NAME TEST_EXE PLTFILE CHKFILE OPTIONS_A
 endfunction(add_test_layout)
 
 # NetCDF history tests (PnetCDF builds). ncmpidiff compares two NetCDF files, headers and
-# values; with -t abs,rel a value passes if it meets either tolerance.
+# values; with -t abs,rel a value passes if it meets either tolerance. ncmpidump prints a
+# file's values.
 if (REMORA_ENABLE_PNETCDF)
     find_program(NCMPIDIFF_EXE ncmpidiff HINTS ${PNETCDF_PREFIX}/bin)
-    if (NOT NCMPIDIFF_EXE)
-        message(STATUS "ncmpidiff not found; skipping the NetCDF history tests")
+    find_program(NCMPIDUMP_EXE ncmpidump HINTS ${PNETCDF_PREFIX}/bin)
+    if (NOT NCMPIDIFF_EXE OR NOT NCMPIDUMP_EXE)
+        message(STATUS "ncmpidiff or ncmpidump not found; skipping the NetCDF history tests")
     endif ()
 endif ()
 
@@ -457,6 +459,29 @@ function(add_test_nc_history_restart TEST_NAME INPUT_NAME TEST_EXE NCFILE STOP_S
         ATTACHED_FILES_ON_FAIL "${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.log"
     )
 endfunction(add_test_nc_history_restart)
+
+# Run INPUT_NAME's case with OPTIONS and check the ocean_time records of the history files it
+# writes. Each further argument is "<file>=<t1>,<t2>,...": the file must hold exactly those
+# times, in order, as ncmpidump prints them. See Tests/check_nc_times.sh.
+function(add_test_nc_times TEST_NAME INPUT_NAME TEST_EXE OPTIONS)
+
+    setup_test(${INPUT_NAME})
+
+    resolve_test_exe("${TEST_DIR}" "${TEST_EXE}" TEST_EXE)
+
+    string(REPLACE ";" " " TIMES_ARGS "${ARGN}")
+    set(test_command sh -c "${MPI_COMMANDS} ${TEST_EXE} ${CMAKE_CURRENT_BINARY_DIR}/test_files/${INPUT_NAME}/${INPUT_NAME}.i ${RUNTIME_OPTIONS} ${OPTIONS} > ${TEST_NAME}.log 2>&1 && ${CMAKE_CURRENT_SOURCE_DIR}/check_nc_times.sh ${NCMPIDUMP_EXE} ${TIMES_ARGS} >> ${TEST_NAME}.log 2>&1")
+
+    add_test(${TEST_NAME} ${test_command})
+    set_tests_properties(${TEST_NAME}
+        PROPERTIES
+        TIMEOUT 5400
+        PROCESSORS ${NP}
+        WORKING_DIRECTORY "${CURRENT_TEST_BINARY_DIR}/"
+        LABELS "regression"
+        ATTACHED_FILES_ON_FAIL "${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.log"
+    )
+endfunction(add_test_nc_times)
 
 # Assert how far an integrated quantity drifts over a run. INPUT_NAME picks the input file, so
 # several tests can share one case; OPTIONS go on the command line; the remaining arguments are
@@ -1329,7 +1354,7 @@ add_test_restart(DogboneAnalytic_maskring_restart "remora_exec" "plt00010" "chk0
 # NetCDF history output of the masked case, three records: against a gold file, with 12 boxes
 # instead of 2 (each point on a face between boxes is written by one box), and continued
 # across a restart
-if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE)
+if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE AND NCMPIDUMP_EXE)
     compose_test_input(DogboneAnalytic_nc_history DogboneAnalytic_maskring)
     add_test_nc_history(DogboneAnalytic_nc_history "remora_exec" "dogbone_his_d01.nc")
     add_test_nc_layout(DogboneAnalytic_nc_history_mgs8 DogboneAnalytic_nc_history "remora_exec"
@@ -1342,6 +1367,18 @@ if (REMORA_ENABLE_PNETCDF AND NCMPIDIFF_EXE)
     add_test_nc_layout(DogboneAnalytic_nc_plot_int_time DogboneAnalytic_nc_history
                        "remora_exec" "dogbone_his_d01.nc" "remora.max_step=15"
                        "remora.max_step=15 remora.plot_int=-1 remora.plot_int_time=30.0")
+    # Two records to a file: the first file holds the records at 0 and 30 s, the second those
+    # at 60 and 90 s.
+    add_test_nc_times(DogboneAnalytic_nc_chunks DogboneAnalytic_nc_history "remora_exec"
+                      "remora.max_step=15 remora.chunk_history_file=true remora.steps_per_history_file=2"
+                      "dogbone_his00000_d01.nc=0,30" "dogbone_his00001_d01.nc=60,90")
+
+    # A refined patch, with land in it, ends at the coast; its level's file covers the whole
+    # domain at that level's resolution. Against a stored copy, and on many boxes against few.
+    compose_test_input(DogboneAnalytic_ML_nc_history DogboneAnalytic_MLmask_rr2)
+    add_test_nc_history(DogboneAnalytic_ML_nc_history "remora_exec" "dogbone_ml_his_d02.nc")
+    add_test_nc_layout(DogboneAnalytic_ML_nc_history_mgs8 DogboneAnalytic_ML_nc_history
+                       "remora_exec" "dogbone_ml_his_d02.nc" "" "amr.max_grid_size=8")
 endif ()
 # A refined patch against the walls must keep the ring in its grow cells beyond the domain.
 # Injected from level 0, or evaluated on level 1 by hires_grid_level, the mask is the same, so
