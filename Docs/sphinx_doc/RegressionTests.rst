@@ -4,27 +4,37 @@
 Regression Tests
 ================
 
-There are currently 75 regression tests which are run as part of every PR on a range of architectures:
+CTest registers 147 tests labelled ``regression`` in a build without PnetCDF.
 
-* 22 that compare a plotfile against a stored reference;
-* 7 that compare two runs of the model against each other, or a run against its own initial state, and
-  need no reference;
-* 7 that assert values against an external reference;
-* 10 that assert the structure of the refined grid;
-* 8 that assert how far an integrated quantity drifts over a run;
-* 8 that assert a run reaches a behavior it reports in its log;
-* 13 that assert a misconfigured input fails for the stated reason.
+* 24 compare a plotfile against a stored reference.
+* 48 compare model outputs across runs, including layout, option, and restart checks.
+* 8 check field extrema against reference values.
+* 10 check the structure of the refined grid.
+* 8 check how far an integrated quantity drifts during a run.
+* 14 check whether the run log contains a specified message.
+* 23 check that a misconfigured input fails for the stated reason.
+* 10 run cases with built-in assertions, and 1 checks that a run writes a plotfile.
+* 1 checks GLS flux and stability arithmetic.
 
-PnetCDF builds add two more that assert the structure of the refined grid, read from a NetCDF grid
-file's ``refinement`` variable (see :ref:`sec:ci-tagging-tests`), and three that check NetCDF history
+The GLS correction checks additionally test upstream fluxes, thickness-weighted
+advection floors, implicit-solve floors, and the stability limiter against independent
+reference calculations. A Seamount case checks tile independence, and moving-patch
+cases check adaptive restart in lockstep and subcycling; see :ref:`gls-closure-tests`.
+
+PnetCDF builds register 160 regression tests. They add two cases that read the
+refinement grid from NetCDF (see :ref:`sec:ci-tagging-tests`) and a boundary-nudging
+check. They run seven tidal boundary tests in place of the check for the error
+raised when PnetCDF support is unavailable. Three tests check NetCDF history
 output (see :ref:`sec:ci-netcdf-output-tests`).
+
 PnetCDF builds configured with ``-DREMORA_DATA_DIR=<path>``, a checkout of
 `REMORA-data <https://github.com/remora-ocean/REMORA-data>`_, add twelve more that read its
 IdealMiniGrid files (see :ref:`sec:ci-netcdf-data-tests`).
 
 The unit tests include ``DateClock``, ``LatLonRegrid``, ``BoundaryInterp``, ``StaggeredBilinear``,
-``KPP``, ``Shortwave``, ``BiologyInterface`` and ``TideMath``. PnetCDF builds additionally
-register ``NCFormats`` and ``TidalBoundaryReader``.
+``KPP``, ``Shortwave``, ``BiologyInterface``, ``TideMath`` and ``GLS_math``.
+``GLS_math`` also carries the ``regression`` label. PnetCDF builds additionally
+register ``NCFormats`` with both labels and ``TidalBoundaryReader`` as a unit test.
 The PnetCDF PR workflow runs both regression and unit tests; the other PR workflows select
 regression tests. These CMake builds use AMReX from the submodule. See :ref:`Testing` for
 local test commands and the assertions each test uses. Model regression tests use two MPI ranks
@@ -40,6 +50,39 @@ Results from the nightly GPU tests can be found here: `GPU tests`_
 .. _`CPU tests`: https://ccse.lbl.gov/pub/RegressionTesting1/REMORA
 
 .. _`GPU tests`: https://ccse.lbl.gov/pub/GpuRegressionTesting/REMORA
+
+GLS benchmark updates
+~~~~~~~~~~~~~~~~~~~~~
+
+The corrected GLS equations change the answers for cases that use GLS vertical
+mixing. The CI references are ``BoundaryLayer``, ``Channel_Test``,
+``Channel_Test_ML_seam`` and ``Upwelling_GLS``. Regenerate them with the same input
+decks and output step; compare runs with different MPI layouts before replacing
+references. The independent closure checks in :ref:`gls-closure-tests` establish
+the equations separately from these snapshots.
+
+Each dated nightly results directory publishes ``REMORA-tests.ini``. Test detail
+pages publish the actual input, auxiliary NetCDF files, command, source hashes and
+comparison command. For example, the `CPU configuration from 2026-11-19
+<https://ccse.lbl.gov/pub/RegressionTesting1/REMORA/2026-11-19/REMORA-tests.ini>`_
+and `GPU configuration from 2026-11-19
+<https://ccse.lbl.gov/pub/GpuRegressionTesting/REMORA/2026-11-19/REMORA-tests.ini>`_
+identify these benchmark roots on the test machines:
+
+- CPU: ``/scratch/AMReX_RegTesting/rt-REMORA/REMORA-benchmarks``.
+- GPU: ``/home/regtester/RegTesting/rt-REMORA/REMORA-GPU-benchmarks``.
+
+Refresh the BoundaryLayer, ChannelTest, Upwelling_GLS (including Canuto A/B), and
+BioToy families, including their restart and layout variants. BioToy explicitly
+disables the cap in its base input; its ``GLSLengthCap`` variant enables it.
+IdealRivGrid's published input uses analytic mixing, so it only needs a GLS
+benchmark update if GLS is enabled. CoupleToERF enables GLS in its ocean input but
+is absent from these nightly configurations; its coupled benchmarks are separate.
+
+Benchmark replacement runs on each test machine with its compiler, AMReX revision
+and CPU/GPU configuration. Locally generated outputs are candidates for review,
+not replacements for the other architecture's benchmarks. When copying a nightly
+configuration for local validation, change its paths and disable email delivery.
 
 Continuous Integration (CI) Tests
 ---------------------------------
@@ -938,6 +981,22 @@ replaces the interior coefficients wherever the shear mixes.
 | nonlocal_abort                  |          |                                                         |
 |                                 |          | boundary layer is rejected                              |
 +---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_KPP\_             | 39 4 30  | the Shapiro filter requested without either boundary    |
+| shapiro_abort                   |          |                                                         |
+|                                 |          | layer is rejected                                       |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_KPP_bottom_layer   | 20 60 50 | the bottom boundary layer changes the answer, under an  |
+|                                 |          |                                                         |
+|                                 |          | initial current sheared down to the bottom              |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_KPP_bottom_shapiro | 20 60 50 | with the surface layer off, the Shapiro filter of the   |
+|                                 |          |                                                         |
+|                                 |          | bottom layer height changes the answer                  |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_KPP_bottom_tiled   | 20 60 50 | with the bottom layer and its Shapiro filter, small     |
+|                                 |          |                                                         |
+|                                 |          | tiles give the same answer as one tile per box, bitwise |
++---------------------------------+----------+---------------------------------------------------------+
 | Upwelling_KPP_ri\_              | 41 80 16 | an average of the Richardson number requested with      |
 | smoothing_abort                 |          |                                                         |
 |                                 |          | the spline shear is rejected                            |
@@ -949,6 +1008,11 @@ cannot show a mix-up of columns in y. Its x edges are walls, so the copy of the 
 outside them is exercised; the periodic y edges are not. No test checks the double-diffusive ratio
 of the nonlinear equation of state: BoundaryLayer's temperature and salinity both stabilize, so
 they are in neither double-diffusive regime.
+
+REMORA's bottom tracer fluxes are zero, so with a positive thermal expansion coefficient the bottom
+buoyancy flux is never destabilizing and the bottom layer height of the previous step never changes
+the answer. The restart test therefore
+cannot show that the checkpoint carries it.
 
 Grid input tests
 ----------------

@@ -237,7 +237,8 @@ endfunction(add_test_r_selfcompare)
 # Run the same input twice under different runtime options and require the two plotfiles to
 # DIFFER. For an option whose point is to change the answer, without a gold file: an option
 # that silently does nothing makes the runs agree. Both plotfiles must exist, so a failed run
-# cannot pass by leaving fcompare nothing to compare.
+# cannot pass by leaving fcompare nothing to compare. fcompare must exist too: a missing
+# executable also returns nonzero, which would otherwise count as a difference.
 function(add_test_r_selfdiffer TEST_NAME TEST_EXE PLTFILE OPTIONS_A OPTIONS_B)
 
     setup_test()
@@ -246,7 +247,7 @@ function(add_test_r_selfdiffer TEST_NAME TEST_EXE PLTFILE OPTIONS_A OPTIONS_B)
 
     set(FCOMPARE_TOLERANCE "-r 1e-11 --abs_tol 1.0e-11")
     set(FCOMPARE_FLAGS "-a ${FCOMPARE_TOLERANCE}")
-    set(test_command sh -c "mkdir -p runA runB && cd runA && ${MPI_COMMANDS} ${TEST_EXE} ${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.i ${OPTIONS_A} > ../${TEST_NAME}.log 2>&1 && cd ../runB && ${MPI_COMMANDS} ${TEST_EXE} ${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.i ${OPTIONS_B} >> ../${TEST_NAME}.log 2>&1 && cd .. && test -d runA/${PLTFILE} && test -d runB/${PLTFILE} && ! ${FCOMPARE_EXE} ${FCOMPARE_FLAGS} runA/${PLTFILE} runB/${PLTFILE}")
+    set(test_command sh -c "mkdir -p runA runB && cd runA && ${MPI_COMMANDS} ${TEST_EXE} ${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.i ${OPTIONS_A} > ../${TEST_NAME}.log 2>&1 && cd ../runB && ${MPI_COMMANDS} ${TEST_EXE} ${CURRENT_TEST_BINARY_DIR}/${TEST_NAME}.i ${OPTIONS_B} >> ../${TEST_NAME}.log 2>&1 && cd .. && test -d runA/${PLTFILE} && test -d runB/${PLTFILE} && test -x ${FCOMPARE_EXE} && ! ${FCOMPARE_EXE} ${FCOMPARE_FLAGS} runA/${PLTFILE} runB/${PLTFILE}")
 
     add_test(${TEST_NAME} ${test_command})
     set_tests_properties(${TEST_NAME}
@@ -316,13 +317,18 @@ endfunction(add_test_restart_exact)
 # additions override the base. Call it before the add_test_* function that runs the test.
 function(compose_test_input TEST_NAME BASE_NAME)
     compose_test_input_from_file(${TEST_NAME}
-        ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${BASE_NAME}/${BASE_NAME}.i)
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${BASE_NAME}/${BASE_NAME}.i ${ARGN})
 endfunction(compose_test_input)
 
 # As compose_test_input, with the base input given as a file path, e.g. an input in Exec/.
-# The additions file may be left out, to run the base input as it is.
+# The additions file may be left out, to run the base input as it is. An optional final
+# argument names the test_files directory of the additions, so several tests can share one.
 function(compose_test_input_from_file TEST_NAME base_file)
-    set(add_file ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${TEST_NAME}/${TEST_NAME}_additions.i)
+    set(add_name ${TEST_NAME})
+    if(ARGC GREATER 2)
+        set(add_name ${ARGV2})
+    endif()
+    set(add_file ${CMAKE_CURRENT_SOURCE_DIR}/test_files/${add_name}/${add_name}_additions.i)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${base_file})
     file(READ ${base_file} base_text)
     set(add_text "")
@@ -779,7 +785,7 @@ compose_test_input(BoundaryLayer_KPP_tiled BoundaryLayer)
 add_test_layout(BoundaryLayer_KPP_tiled BoundaryLayer_KPP_tiled "remora_exec" "plt00010" "none"
     "remora.omp_tile_size=1024000 1024000 1024000" "remora.omp_tile_size=2 3 1024000")
 # The KPP surface boundary layer, its nonlocal transport under surface cooling, and the Shapiro
-# filter of its depth must each change the answer
+# filter of the layer depths must each change the answer
 compose_test_input(BoundaryLayer_KPP_surface_layer BoundaryLayer)
 add_test_r_selfdiffer(BoundaryLayer_KPP_surface_layer "remora_exec" "plt00010"
     "remora.kpp_surface_layer=true" "remora.kpp_surface_layer=false")
@@ -799,7 +805,24 @@ compose_test_input(BoundaryLayer_KPP_restart BoundaryLayer)
 add_test_restart_exact(BoundaryLayer_KPP_restart "remora_exec" "plt00010" "chk00005")
 compose_test_input(BoundaryLayer_KPP_nonlocal_abort BoundaryLayer)
 add_test_abort(BoundaryLayer_KPP_nonlocal_abort "remora_exec"
-    "remora.kpp_nonlocal and remora.kpp_shapiro need remora.kpp_surface_layer = true")
+    "remora.kpp_nonlocal needs remora.kpp_surface_layer = true")
+compose_test_input(BoundaryLayer_KPP_shapiro_abort BoundaryLayer)
+add_test_abort(BoundaryLayer_KPP_shapiro_abort "remora_exec"
+    "remora.kpp_shapiro needs remora.kpp_surface_layer or remora.kpp_bottom_layer = true")
+# The KPP bottom boundary layer must change the answer. BoundaryLayer starts at rest, so its
+# bottom layer has no thickness in the first steps.
+compose_test_input(Channel_Test_KPP_bottom_layer Channel_Test)
+add_test_r_selfdiffer(Channel_Test_KPP_bottom_layer "remora_exec" "plt00010"
+    "remora.kpp_bottom_layer=true" "remora.kpp_bottom_layer=false")
+# The Shapiro filter of the bottom layer height must change the answer, and must not depend on
+# the tiling. Channel_Test varies in both x and y.
+compose_test_input(Channel_Test_KPP_bottom_shapiro Channel_Test)
+add_test_r_selfdiffer(Channel_Test_KPP_bottom_shapiro "remora_exec" "plt00010"
+    "remora.kpp_shapiro=true" "remora.kpp_shapiro=false")
+compose_test_input(Channel_Test_KPP_bottom_tiled Channel_Test)
+add_test_layout(Channel_Test_KPP_bottom_tiled Channel_Test_KPP_bottom_tiled "remora_exec"
+    "plt00010" "none"
+    "remora.omp_tile_size=1024000 1024000 1024000" "remora.omp_tile_size=2 3 1024000")
 # An analytic grid's x_rho starts at prob_lo, where the problem places its cells: the bathymetry,
 # a function of x_rho, gives the initial volume computed from the closed form in the input.
 compose_test_input(BoundaryLayer_prob_lo_coords BoundaryLayer)
@@ -1468,3 +1491,50 @@ foreach(mode lockstep subcycle)
     add_test_checkpoint_restart(GLS_regrid_restart_${mode} "chk00001" "plt00003" accept
                                 "chk00003")
 endforeach()
+
+# The refined channel spans the y walls and the index of the coarse north face.
+add_test_run(GLS_correction_predictor Channel_Test_ML_seam remora_gls_correction
+    "remora.n_cell=12 12 3 remora.seam.in_box_hi=50000 300000 0 remora.fixed_dt=10 remora.max_step=0 remora.plot_int=-1 remora.check_int=-1 remora.gls_stability_type=canuto_a test.case=predictor")
+
+# Manufactured columns exercise the advection floors, implicit solve, and length cap.
+foreach(case bounds solve cap)
+    set(nz 3)
+    if(case STREQUAL "solve")
+        set(nz 4)
+    endif()
+    set(pmin 1e-5)
+    if(case STREQUAL "cap")
+        set(pmin 1e-12)
+    endif()
+    set(correction_options
+      "amr.max_level=0 remora.n_cell=12 12 ${nz} remora.is_periodic=1 1 0 remora.bc.ylo.type=Periodic remora.bc.yhi.type=Periodic remora.fixed_dt=10 remora.max_step=0 remora.plot_int=-1 remora.check_int=-1 remora.vertical_mixing_type=gls remora.gls_stability_type=canuto_a remora.gls_Pmin=${pmin} test.case=${case}")
+    add_test_run(GLS_correction_${case} DoublyPeriodic remora_gls_correction "${correction_options}")
+    if(case STREQUAL "cap")
+        add_test_run(GLS_correction_cap_disabled DoublyPeriodic remora_gls_correction
+          "${correction_options} remora.gls_length_cap=0")
+    endif()
+endforeach()
+
+compose_test_input(GLS_Seamount_layout Seamount)
+add_test_layout(GLS_Seamount_layout GLS_Seamount_layout remora_gls_correction
+  "plt00003" "chk00003" "remora.omp_tile_size=8 8 1024000"
+  "remora.omp_tile_size=1024000 1024000 1024000")
+
+foreach(mode lockstep subcycle)
+    set(name GLS_adaptive_restart_${mode})
+    compose_test_input(${name} Channel_Test_ML_seam GLS_adaptive_restart)
+    if(mode STREQUAL "subcycle")
+        set(subcycle 1)
+    else()
+        set(subcycle 0)
+    endif()
+    add_test_layout(${name} ${name} remora_gls_correction "plt00003" "chk00003"
+      "remora.do_substep=${subcycle}"
+      "remora.do_substep=${subcycle} remora.restart=../runA/chk00002 test.case=evolve")
+endforeach()
+
+# MY25 shares the GLS predictor, with p=0 and m=n=1.
+compose_test_input(GLS_MY25_layout Seamount GLS_Seamount_layout)
+add_test_layout(GLS_MY25_layout GLS_MY25_layout remora_gls_correction
+  "plt00003" "chk00003" "remora.gls_P=0 remora.gls_M=1 remora.gls_N=1 remora.omp_tile_size=8 8 1024000"
+  "remora.gls_P=0 remora.gls_M=1 remora.gls_N=1 remora.omp_tile_size=1024000 1024000 1024000")

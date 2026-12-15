@@ -7,8 +7,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The build job is a required check, so a paths-ignore filter would leave it
+  # pending on PRs that change only documentation or the generated inputs_generic.
+  # This job decides instead, and a job skipped by its if: condition counts as passed.
+  # The build is skipped only on an explicit "false", so a failed filter still builds.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+    - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+      id: filter
+      with:
+        predicate-quantifier: every
+        filters: |
+          code:
+            - "**"
+            - "!Docs/**"
+            - "!paper/**"
+            - "!**/*.md"
+            - "!README.rst"
+            - "!Exec/Generic/inputs_generic"
+
   library:
     name: GNU@9.3 C++20 Release
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     # env: {CXXFLAGS: "-fno-operator-names -Werror -Wall -Wextra -Wpedantic -Wnull-dereference -Wfloat-conversion -Wshadow -Woverloaded-virtual"}
     steps:

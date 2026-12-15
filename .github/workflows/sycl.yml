@@ -3,6 +3,12 @@ name: REMORA CI (sycl)
 on:
   pull_request:
     branches: [development]
+    paths-ignore:
+      - "Docs/**"
+      - "paper/**"
+      - "**/*.md"
+      - "README.rst"
+      - "Exec/Generic/inputs_generic"
 
 concurrency:
   group: ${{ github.ref }}-${{ github.head_ref }}-sycl
