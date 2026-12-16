@@ -646,13 +646,13 @@ ring is read.
 | restart                         |          |                                                         |
 |                                 |          | where the continuous run does                           |
 +---------------------------------+----------+---------------------------------------------------------+
-| DogboneAnalytic_check_int_time  | 42 15 16 | with 1 s steps and ``remora.check_int_time = 5``, the   |
+| DogboneAnalytic_check_int_time  | 42 15 16 | with 0.3 s steps and ``remora.check_int_time = 1.5``,   |
 |                                 |          |                                                         |
-|                                 |          | first checkpoint after the initial one is at step 5,    |
+|                                 |          | checkpoints are 5 steps apart, and a run restarted from |
 |                                 |          |                                                         |
-|                                 |          | and a run restarted from it finishes where the          |
+|                                 |          | the one at step 10 finishes where the continuous run    |
 |                                 |          |                                                         |
-|                                 |          | continuous run does                                     |
+|                                 |          | does                                                    |
 +---------------------------------+----------+---------------------------------------------------------+
 | DogboneAnalytic_MLmaskring      | 42 15 16 | a refined patch against the walls, with its mask        |
 |                                 |          |                                                         |
@@ -917,9 +917,9 @@ PnetCDF's ``ncmpidiff`` (see :ref:`Testing`). They run in every PnetCDF build wh
 |                                    |          | the history file at the right record and ends with   |
 |                                    |          | the continuous run's file                            |
 +------------------------------------+----------+------------------------------------------------------+
-| DogboneAnalytic_nc_plot_int_time   | 42 15 16 | over 15 steps, output every 5 s of model time        |
+| DogboneAnalytic_nc_plot_int_time   | 42 15 16 | over 15 steps, output every 1.5 s of model time      |
 |                                    |          | (``remora.plot_int_time``) writes the same file as   |
-|                                    |          | output every 5 steps of 1 s                          |
+|                                    |          | output every 5 steps of 0.3 s                        |
 +------------------------------------+----------+------------------------------------------------------+
 | DogboneAnalytic_nc_chunks          | 42 15 16 | with ``remora.chunk_history_file`` and two records   |
 |                                    |          | to a file, 15 steps write the records at 0 and 30 s  |
