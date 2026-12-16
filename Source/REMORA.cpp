@@ -642,6 +642,7 @@ REMORA::InitData ()
     {
         WriteCheckpointFile();
         last_check_file_step = 0;
+        last_check_file_time = t_new[0];
     }
 
     // plot_file_on_restart currently always 1
@@ -653,6 +654,7 @@ REMORA::InitData ()
             WritePlotFile(istep[0]);
             history_count++;
             last_plot_file_step = istep[0];
+            last_plot_file_time = t_new[0];
         }
     }
 
