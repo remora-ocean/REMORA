@@ -1059,6 +1059,14 @@ REMORA::ClearLevel (int lev)
     if (lev < int(cf_iface_flux.size())) { cf_iface_flux[lev] = CFInterfaceFlux{}; }
     if (lev < int(crse_interp_entries.size())) { crse_interp_entries[lev].clear(); }
     if (lev < int(crse_frozen.size())) { crse_frozen[lev] = 0; }
+    // The parent's free-surface snapshots and barotropic flux, which this level interpolates in
+    // time. The parent stops updating them while it has no finer level, so they must not pass
+    // for the previous step's when this level is made again.
+    if (lev > 0 && lev-1 < int(vec_zeta_crse_new.size())) {
+        vec_zeta_crse_old[lev-1].reset();
+        vec_zeta_crse_new[lev-1].reset();
+    }
+    if (lev > 0 && lev-1 < int(Dubar_fresh.size())) { Dubar_fresh[lev-1] = 1; }
     if (lev > 0 && lev-1 < int(FPr_ubar.size())) { FPr_ubar[lev-1].ClearKept(); }
     if (lev > 0 && lev-1 < int(FPr_vbar.size())) { FPr_vbar[lev-1].ClearKept(); }
 #ifdef REMORA_USE_PARTICLES
