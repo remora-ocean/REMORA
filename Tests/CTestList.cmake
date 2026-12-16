@@ -1016,6 +1016,20 @@ add_test_r_selfcompare(Channel_Test_ML_seam_subcycle_plotint "remora_exec" "plt0
 # rebuild it and come out as the continuous one did.
 compose_test_input(Channel_Test_ML_seam_subcycle_restart Channel_Test_ML_seam)
 add_test_restart(Channel_Test_ML_seam_subcycle_restart "remora_exec" "plt00010" "chk00005")
+# Remaking a level on other boxes that cover the same cells must not change the answer: every
+# field that outlives a step goes to the new boxes as it was. Restarted from step 5 with smaller
+# boxes, the refined levels are remade at the first regrid, and the two restarted runs and the
+# continuous run, which remakes nothing, must agree bitwise.
+foreach(name Channel_Test_ML_remake_lockstep Channel_Test_3L_remake_subcycle)
+    set(finest 1)
+    if(name MATCHES "3L")
+        set(finest 2)
+    endif()
+    compose_test_input(${name} Channel_Test_ML_seam)
+    add_test_restart_layout(${name} "remora_exec" "plt00010" "chk00005" "chk00010"
+                            "amr.max_grid_size=8" "amr.max_grid_size_x=16 amr.max_grid_size_y=8"
+                            0 "Remaking level ${finest}")
+endforeach()
 
 # The floor. Both totals are exact on one level, so the AMR bounds are measured against
 # roundoff rather than against an unknown scheme error.
@@ -1376,15 +1390,15 @@ if (REMORA_ENABLE_PNETCDF AND EXISTS "${REMORA_DATA_DIR}/IdealMiniGrid")
     # A refined patch restarted from its step-5 checkpoint with smaller boxes, 4 by 4 and 8 by 4
     # cells instead of the checkpoint's 8 by 8. The first regrid remakes the patch on the new
     # boxes, and the Flather fills from the boundary file there read the bathymetry and free
-    # surface on that level. The two restarted runs must agree. They cannot match the
-    # continuous run closely, because remaking a level resets its time history: the velocities
-    # on the patch differ by about 3 % of their maximum, so 6 % is allowed.
+    # surface on that level. The two restarted runs and the continuous run, which remakes
+    # nothing, must agree bitwise. The open boundary matters here: beyond it the level keeps
+    # values that its valid cells do not determine.
     compose_test_input_from_file(IdealMiniGrid_ML_restart_layout
                                  ${IDEALMINIGRID_EXEC_DIR}/inputs_chapman_flather)
     link_remora_data(IdealMiniGrid IdealMiniGrid_ML_restart_layout run0 runA runB)
     add_test_restart_layout(IdealMiniGrid_ML_restart_layout "remora_exec" "plt00010" "chk00005"
                             "chk00010" "amr.max_grid_size=4"
-                            "amr.max_grid_size_x=8 amr.max_grid_size_y=4" 0.06 "Remaking level 1")
+                            "amr.max_grid_size_x=8 amr.max_grid_size_y=4" 0 "Remaking level 1")
 elseif (REMORA_ENABLE_PNETCDF)
     message(STATUS "REMORA_DATA_DIR does not hold IdealMiniGrid; skipping the IdealMiniGrid tests")
 endif ()
