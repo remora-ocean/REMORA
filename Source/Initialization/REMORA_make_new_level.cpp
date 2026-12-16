@@ -3,6 +3,7 @@
  */
 
 #include <REMORA.H>
+#include <REMORA_OldGridValues.H>
 #include <REMORA_prob_common.H>
 #include <AMReX_FillPatchUtil.H>
 #include <AMReX_Interpolater.H>
@@ -318,6 +319,13 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
             old_gls.push_back(std::move((*field.levels)[lev]));
         }
     }
+    // So too the end-of-step flux a subcycled finer level interpolates from (see store_2d_flux)
+    const bool is_parent = do_substep && lev < finest_level;
+    std::unique_ptr<MultiFab> old_Dubar, old_Dvbar;
+    if (is_parent && !Dubar_fresh[lev] && !Dubar_fresh[lev-1]) {
+        old_Dubar = std::move(vec_Dubar_new[lev]);
+        old_Dvbar = std::move(vec_Dvbar_new[lev]);
+    }
 
     init_masks(lev, ba, dm);
 
@@ -386,11 +394,14 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     }
 
     FillPatch(lev, time, tmp_Zt_avg1_new, GetVecOfPtrs(vec_Zt_avg1), zeta_bc(), BdyVars::null,0,true,false);
+    OldGridValues old_grid(geom[lev]);
+    old_grid.keep(tmp_Zt_avg1_new, *vec_Zt_avg1[lev]);
     std::swap(tmp_Zt_avg1_new, *vec_Zt_avg1[lev]);
     bool apply_eminusp = false;
     set_zeta_to_Ztavg(lev,apply_eminusp);
 
-    // This will fill the temporary MultiFabs with data from previous fine data as well as coarse where needed
+    // Fill the temporary MultiFabs from the old fine data, and from the coarse data elsewhere.
+    // What the level had on its old grids then goes back over the fill (see OldGridValues).
     FillPatch(lev, time, tmp_cons_new, cons_new, BCVars::cons_bc, BdyVars::t,0,true,false,0,0,zero,tmp_cons_new);
     FillPatch(lev, time, tmp_xvel_new, xvel_new, xvel_bc(), BdyVars::u,0,true,false,0,0,zero,tmp_xvel_new);
     FillPatch(lev, time, tmp_yvel_new, yvel_new, yvel_bc(), BdyVars::v,0,true,false,0,0,zero,tmp_yvel_new);
@@ -413,7 +424,20 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     scale_rhs_by_area(lev, tmp_ru2d_new, 0, false);
     scale_rhs_by_area(lev, tmp_rv2d_new, 1, false);
 
+    old_grid.keep(tmp_cons_new, *cons_new[lev]);
+    old_grid.keep(tmp_xvel_new, *xvel_new[lev]);
+    old_grid.keep(tmp_yvel_new, *yvel_new[lev]);
+    old_grid.keep(tmp_ubar_new, *vec_ubar[lev]);
+    old_grid.keep(tmp_vbar_new, *vec_vbar[lev]);
+    old_grid.keep(tmp_ru_new,   *vec_ru[lev]);
+    old_grid.keep(tmp_rv_new,   *vec_rv[lev]);
+    old_grid.keep(tmp_ru2d_new, *vec_ru2d[lev]);
+    old_grid.keep(tmp_rv2d_new, *vec_rv2d[lev]);
+
+    // Of the previous step's state the next step reads only the tracers, in the predictor.
+    // Newly covered cells have no previous state, so there it equals the new one.
     MultiFab::Copy(tmp_cons_old,tmp_cons_new,0,0,ncons,tmp_cons_new.nGrowVect());
+    old_grid.keep(tmp_cons_old, *cons_old[lev]);
     MultiFab::Copy(tmp_xvel_old,tmp_xvel_new,0,0,    1,tmp_xvel_new.nGrowVect());
     MultiFab::Copy(tmp_yvel_old,tmp_yvel_new,0,0,    1,tmp_yvel_new.nGrowVect());
     MultiFab::Copy(tmp_zvel_old,tmp_zvel_new,0,0,    1,tmp_zvel_new.nGrowVect());
@@ -432,6 +456,33 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     std::swap(tmp_rv_new,    *vec_rv[lev]);
     std::swap(tmp_ru2d_new,    *vec_ru2d[lev]);
     std::swap(tmp_rv2d_new,    *vec_rv2d[lev]);
+
+    if (old_Dubar) {
+        Vector<MultiFab*> u_sources = GetVecOfPtrs(vec_Dubar_new);
+        Vector<MultiFab*> v_sources = GetVecOfPtrs(vec_Dvbar_new);
+        u_sources[lev] = old_Dubar.get();
+        v_sources[lev] = old_Dvbar.get();
+        FillPatch(lev, time, *vec_Dubar_new[lev], u_sources, foextrap_periodic_bc(),
+                  BdyVars::null, 0, true, false);
+        FillPatch(lev, time, *vec_Dvbar_new[lev], v_sources, foextrap_periodic_bc(),
+                  BdyVars::null, 0, true, false);
+        old_grid.keep(*vec_Dubar_new[lev], *old_Dubar);
+        old_grid.keep(*vec_Dvbar_new[lev], *old_Dvbar);
+        Dubar_fresh[lev] = 0;
+    }
+    // The free-surface snapshot it interpolates from is Zt_avg1 at the end of the last step (see
+    // register_coarse_data), except where this level was averaged down afterwards
+    if (is_parent && lev < int(vec_zeta_crse_new.size()) && vec_zeta_crse_new[lev]) {
+        const MultiFab& like = *vec_zeta[lev];
+        const IntVect ng = like.nGrowVect();
+        auto snapshot = std::make_unique<MultiFab>(like.boxArray(), dm, like.nComp(), ng);
+        for (int n = 0; n < like.nComp(); ++n) {
+            MultiFab::Copy(*snapshot, *vec_Zt_avg1[lev], 0, n, 1, ng);
+        }
+        old_grid.keep(*snapshot, *vec_zeta_crse_new[lev]);
+        vec_zeta_crse_new[lev] = std::move(snapshot);
+        vec_zeta_crse_old[lev] = std::make_unique<MultiFab>(like.boxArray(), dm, like.nComp(), ng);
+    }
 
     t_new[lev] = time;
     t_old[lev] = time - bogus_large_value;
