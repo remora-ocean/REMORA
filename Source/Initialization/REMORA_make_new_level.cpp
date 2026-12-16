@@ -1696,6 +1696,9 @@ REMORA::remap_kpp_state (int lev, Real time,
     const auto fields = kpp_layer_fields();
     for (int n = 0; n < fields.size(); ++n) {
         auto& levels = *fields[n];
+        // The interpolation reads coarse ghost cells beyond walls, which a step fills only
+        // with the Shapiro filter on
+        FillPatch(lev-1, time, *levels[lev-1], GetVecOfPtrs(levels), foextrap_periodic_bc());
         if (old_fine.empty()) {
             FillCoarsePatch(lev, time, levels[lev].get(), levels[lev-1].get(),
                             foextrap_periodic_bc());
