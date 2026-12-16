@@ -1160,7 +1160,7 @@ REMORA::set_coriolis(int lev) {
  * Initialize vertical mixing at startup or transfer its state through a regrid.
  *
  * @param[in   ] lev       level to initialize
- * @param[in   ] regrid    transfer GLS state instead of initializing the closure
+ * @param[in   ] regrid    transfer GLS or KPP state instead of initializing the closure
  * @param[in   ] time      regrid time
  * @param[in   ] old_fine  retained fine fields, or an empty vector for a new level
  */
@@ -1181,6 +1181,9 @@ REMORA::init_set_vmix (int lev, bool regrid, Real time,
     } else if (solverChoice.vert_mixing_type == VertMixingType::kpp) {
         // Use background values until the first step computes the coefficients.
         set_vmix_background(lev);
+        if (regrid) {
+            remap_kpp_state(lev, time, old_fine);
+        }
     } else {
         Abort("Don't know this vertical mixing type");
     }

@@ -1520,6 +1520,11 @@ public:
     /** \brief Transfer GLS history and coefficients when a fine layout changes. */
     void remap_gls_state (int lev, amrex::Real time,
                          const amrex::Vector<std::unique_ptr<amrex::MultiFab>>& old_fine);
+    /** \brief The KPP boundary layer heights in use, which are carried through a regrid */
+    amrex::Vector<amrex::Vector<std::unique_ptr<amrex::MultiFab>>*> kpp_layer_fields ();
+    /** \brief Transfer the KPP boundary layer heights when a fine layout changes */
+    void remap_kpp_state (int lev, amrex::Real time,
+                         const amrex::Vector<std::unique_ptr<amrex::MultiFab>>& old_fine);
     /** \brief Set vertical mixing coefficients from analytic */
     void set_analytic_vmix (int lev);
     /** \brief Set Akv and Akt to their background values */

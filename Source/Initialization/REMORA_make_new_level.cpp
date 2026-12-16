@@ -312,10 +312,14 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     MultiFab tmp_rv2d_new(convert(ba2d, IntVect(0,1,0)),dm,2,IntVect(NGROW,NGROW,0));
 
     // init_stuff replaces the level arrays; retain the old fine turbulence first.
-    Vector<std::unique_ptr<MultiFab>> old_gls;
+    Vector<std::unique_ptr<MultiFab>> old_vmix;
     if (solverChoice.vert_mixing_type == VertMixingType::GLS) {
         for (const auto& field : gls_fields()) {
-            old_gls.push_back(std::move((*field.levels)[lev]));
+            old_vmix.push_back(std::move((*field.levels)[lev]));
+        }
+    } else if (solverChoice.vert_mixing_type == VertMixingType::kpp) {
+        for (auto* field : kpp_layer_fields()) {
+            old_vmix.push_back(std::move((*field)[lev]));
         }
     }
 
@@ -438,7 +442,7 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
 
     stretch_transform(lev);
 
-    init_set_vmix(lev, true, time, old_gls);
+    init_set_vmix(lev, true, time, old_vmix);
     set_hmixcoef(lev);
     set_coriolis(lev);
 
@@ -1663,6 +1667,43 @@ REMORA::remap_gls_state (int lev, Real time,
                 // Nodal interpolation can leave seam ghosts different from their images.
                 dst_alias.FillBoundary(geom[lev].periodicity());
             }
+        }
+    }
+}
+
+/** The KPP boundary layer heights in use, hsbl and hbbl, which each step reads from the last. */
+Vector<Vector<std::unique_ptr<MultiFab>>*>
+REMORA::kpp_layer_fields ()
+{
+    Vector<Vector<std::unique_ptr<MultiFab>>*> fields;
+    if (solverChoice.kpp_surface_layer) { fields.push_back(&vec_hsbl); }
+    if (solverChoice.kpp_bottom_layer)  { fields.push_back(&vec_hbbl); }
+    return fields;
+}
+
+/**
+ * Carry the KPP boundary layer heights through a level creation or remake: from the old fine
+ * level where it had cells, and interpolated from the coarse level elsewhere.
+ *
+ * @param[in   ] lev       fine level being filled
+ * @param[in   ] time      regrid time
+ * @param[in   ] old_fine  retained fine fields, or an empty vector for a new level
+ */
+void
+REMORA::remap_kpp_state (int lev, Real time,
+                         const Vector<std::unique_ptr<MultiFab>>& old_fine)
+{
+    const auto fields = kpp_layer_fields();
+    for (int n = 0; n < fields.size(); ++n) {
+        auto& levels = *fields[n];
+        if (old_fine.empty()) {
+            FillCoarsePatch(lev, time, levels[lev].get(), levels[lev-1].get(),
+                            foextrap_periodic_bc());
+        } else {
+            Vector<MultiFab*> sources(lev+1, nullptr);
+            sources[lev-1] = levels[lev-1].get();
+            sources[lev] = old_fine[n].get();
+            FillPatch(lev, time, *levels[lev], sources, foextrap_periodic_bc());
         }
     }
 }

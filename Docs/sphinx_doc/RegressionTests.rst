@@ -1059,6 +1059,12 @@ replaces the interior coefficients wherever the shear mixes.
 |                                 |          |                                                         |
 |                                 |          | tiles give the same answer as one tile per box, bitwise |
 +---------------------------------+----------+---------------------------------------------------------+
+| DoublyPeriodic_KPP_ML_regrid    | 20 40 40 | with every column the same and at rest under surface    |
+|                                 |          |                                                         |
+|                                 |          | cooling, velocities stay zero when a refined level      |
+|                                 |          |                                                         |
+|                                 |          | appears and then grows during the run                   |
++---------------------------------+----------+---------------------------------------------------------+
 | Upwelling_KPP_ri\_              | 41 80 16 | an average of the Richardson number requested with      |
 | smoothing_abort                 |          |                                                         |
 |                                 |          | the spline shear is rejected                            |
@@ -1073,8 +1079,8 @@ they are in neither double-diffusive regime.
 
 REMORA's bottom tracer fluxes are zero, so with a positive thermal expansion coefficient the bottom
 buoyancy flux is never destabilizing and the bottom layer height of the previous step never changes
-the answer. The restart test therefore
-cannot show that the checkpoint carries it.
+the answer. The restart test therefore cannot show that the checkpoint carries it, nor can the
+regrid test show that a refined level takes it over.
 
 Grid input tests
 ----------------

@@ -879,6 +879,11 @@ compose_test_input(Channel_Test_KPP_bottom_tiled Channel_Test)
 add_test_layout(Channel_Test_KPP_bottom_tiled Channel_Test_KPP_bottom_tiled "remora_exec"
     "plt00010" "none"
     "remora.omp_tile_size=1024000 1024000 1024000" "remora.omp_tile_size=2 3 1024000")
+# KPP through a regrid. Every column is the same and at rest, so the velocities stay zero only
+# if a refined level that appears and then grows takes over the boundary layer heights.
+compose_test_input(DoublyPeriodic_KPP_ML_regrid DoublyPeriodic)
+add_test_extrema(DoublyPeriodic_KPP_ML_regrid "remora_exec" "plt00008" 1e-12
+    x_velocity 0 0  y_velocity 0 0  z_velocity 0 0)
 # An analytic grid's x_rho starts at prob_lo, where the problem places its cells: the bathymetry,
 # a function of x_rho, gives the initial volume computed from the closed form in the input.
 compose_test_input(BoundaryLayer_prob_lo_coords BoundaryLayer)
