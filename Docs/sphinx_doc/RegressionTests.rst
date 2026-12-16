@@ -479,6 +479,14 @@ Unless noted otherwise, level 1 runs at half the level-0 step (``fixed_dt = 100`
 | abort                           |          |                                                         |
 |                                 |          | ``amr.do_substep`` is rejected                          |
 +---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_ML_remake\_        | 20 60 10 | remaking level 1 on smaller boxes that cover the same   |
+| lockstep                        |          |                                                         |
+|                                 |          | cells leaves the answer bitwise unchanged, in lockstep  |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_3L_remake\_        | 20 60 10 | the same with subcycling for levels 1 and 2, where      |
+| subcycle                        |          |                                                         |
+|                                 |          | level 2 interpolates level 1's history in time          |
++---------------------------------+----------+---------------------------------------------------------+
 
 ``Advection_ML_subcycle_identity`` is the load-bearing one: it separates a broken driver from the answer
 changes subcycling legitimately makes. ``remora.do_reflux`` is off in its subcycled run, because
@@ -486,6 +494,14 @@ refluxing is a correction the lockstep driver does not apply at all, and leaving
 feature rather than the drivers. ``Advection`` has a flat bottom, so the water depth matches across the
 interface and the mass-flux boundary condition reduces to the interpolation it replaces; the Dogbone
 lane, with varying bathymetry and ratio 3, is the one that exercises it.
+
+The two ``remake`` lanes run ``Channel_Test_ML_seam`` for 10 steps and restart it from step 5 twice with
+smaller boxes, so the first regrid, at step 6, remakes the refined levels. The final plotfile of the first
+restarted run must equal the continuous run's, which remakes nothing, and the two restarted runs must
+agree in the final checkpoint too. The patch crosses the periodic boundary. They fail if a regrid drops or
+alters any of the fields the next step starts from: the tracers of the last two steps, the velocities,
+``ubar`` and ``vbar``, the right-hand sides, the averaged free surface with its ghost cells, and, for a
+level that is itself a parent, its stored barotropic flux and free surface.
 
 The three ``cf_metrics`` lanes check an identity the conservative coarse-fine flux depends on: unless the
 fine edges sum to the coarse edge, the mass flux imposed at the interface cannot be conservative. The
@@ -842,7 +858,7 @@ directory, and runs 100 steps, as in the nightly suite, unless the table says ot
 |                                 |          | step 5 twice with smaller boxes and remade on them at   |
 |                                 |          | the first regrid; 10 steps; the two restarted runs must |
 |                                 |          | agree bitwise in the plotfile and checkpoint, and match |
-|                                 |          | the continuous run's plotfile to 6 % of each maximum    |
+|                                 |          | the continuous run's plotfile bitwise                   |
 +---------------------------------+----------+---------------------------------------------------------+
 
 The IdealRivGrid tests read rivers, along with the grid, initial state and boundary data, from
