@@ -38,6 +38,13 @@ individual grids are created.
 
 .. _`Gridding`: https://amrex-codes.github.io/amrex/docs_html/ManagingGridHierarchy_Chapter.html
 
+When regridding changes a level's grids, the cells the old grids covered keep the state the
+next time step starts from, including the previous step's tracers and the ghost cells that
+hold boundary values. Moving a level to other boxes that cover the same cells therefore does
+not change the answer, beyond the rounding differences that a run started on those boxes
+would also show. Newly refined cells are interpolated from the coarser level, at the current
+time and, for the previous step's tracers, at the time of the fine level's previous step.
+
 With ``remora.vertical_mixing_type = gls``, regridding retains TKE and GLS history,
 length scale, viscosity and diffusivities in overlapping fine cells. Newly refined
 cells interpolate the coarse latest history into both fine history slots, and take

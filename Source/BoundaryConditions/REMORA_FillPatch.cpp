@@ -575,6 +575,51 @@ REMORA::FillPatch (int lev, Real time, MultiFab& mf_to_fill, Vector<MultiFab*> c
 }
 
 /**
+ * Put the values a field had on a level's old grids back on its new ones, after a fill that
+ * recomputed faces on the domain edge and ghost cells from the boundary conditions.
+ *
+ * The valid cells of the old grids go to every copy of them on the new grids, ghost cells
+ * included, together with the ghost cells straight beyond the domain edge. With ghosts, the
+ * old ghost cells that the new grids do not cover are kept as well.
+ *
+ * Boxes that share a point must hold the same value there, since the copies take either. With
+ * ghosts this includes the ghost cells, which is not true of the 3D velocities.
+ *
+ * @param[in   ] lev     level being remade
+ * @param[inout] dst     field on the new grids, already filled
+ * @param[in   ] old     the same field on the old grids
+ * @param[in   ] ghosts  whether to keep the other old ghost cells too
+ */
+void
+REMORA::keep_old_values (int lev, MultiFab& dst, const MultiFab& old, bool ghosts) const
+{
+    BL_PROFILE("REMORA::keep_old_values()");
+    const int ncomp = dst.nComp();
+    const IntVect no_ghost(0);
+    const IntVect ng = dst.nGrowVect();
+    AMREX_ASSERT(old.nComp() == ncomp && old.nGrowVect() == ng);
+    const Periodicity per = geom[lev].periodicity();
+
+    // A copy of mf in which the ghost cells beyond the domain edge are valid
+    auto with_edge_ghosts = [&] (const MultiFab& mf)
+    {
+        MultiFab ext(extended_boxarray(mf.boxArray(), geom[lev], ng), mf.DistributionMap(), ncomp, 0);
+        for (MFIter mfi(ext); mfi.isValid(); ++mfi) {
+            ext[mfi].copy<RunOn::Device>(mf[mfi], mfi.validbox());
+        }
+        return ext;
+    };
+
+    if (ghosts) {
+        // All the old values, then the fill again wherever the new grids are valid
+        const MultiFab fill = with_edge_ghosts(dst);
+        dst.ParallelCopy(old, 0, 0, ncomp, ng, ng, per);
+        dst.ParallelCopy(fill, 0, 0, ncomp, no_ghost, ng, per);
+    }
+    dst.ParallelCopy(with_edge_ghosts(old), 0, 0, ncomp, no_ghost, ng, per);
+}
+
+/**
  * Whether FillPatch may keep and replay the coarse-fine fill of mf in cf_2d_cache. Faces
  * qualify only when FillSet has rewritten the interface faces the fill reads first.
  *
