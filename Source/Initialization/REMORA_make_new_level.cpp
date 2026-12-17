@@ -438,9 +438,12 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     keep_old_values(lev, tmp_ru2d_new, *vec_ru2d[lev], false);
     keep_old_values(lev, tmp_rv2d_new, *vec_rv2d[lev], false);
 
-    // Of the previous step's state the next step reads only the tracers, in valid cells
+    // Of the previous step's state the next step reads only the tracers, in valid cells. A finer
+    // level that gains cells in the same regrid also interpolates from their ghost cells beyond
+    // walls, so those are kept too.
     MultiFab::Copy(tmp_cons_old,tmp_cons_new,0,0,ncons,tmp_cons_new.nGrowVect());
     FillPatchNoBC(lev, t_old[lev], tmp_cons_old, cons_old, BdyVars::t,0,true,false, cons_old, cons_new);
+    keep_old_values(lev, tmp_cons_old, *cons_old[lev], true);
     MultiFab::Copy(tmp_xvel_old,tmp_xvel_new,0,0,    1,tmp_xvel_new.nGrowVect());
     MultiFab::Copy(tmp_yvel_old,tmp_yvel_new,0,0,    1,tmp_yvel_new.nGrowVect());
     MultiFab::Copy(tmp_zvel_old,tmp_zvel_new,0,0,    1,tmp_zvel_new.nGrowVect());

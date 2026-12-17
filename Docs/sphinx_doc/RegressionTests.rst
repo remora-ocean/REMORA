@@ -491,6 +491,10 @@ Unless noted otherwise, level 1 runs at half the level-0 step (``fixed_dt = 100`
 | gap                             |          |                                                         |
 |                                 |          | cell short of its own periodic image                    |
 +---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_3L_remake\_        | 20 60 10 | the subcycled one with level 2 growing to a wall in the |
+| grow                            |          |                                                         |
+|                                 |          | regrid that remakes level 1                             |
++---------------------------------+----------+---------------------------------------------------------+
 | Channel_Test_3L_regrid\_        | 20 60 10 | a level-2 patch that grows partway through stays close  |
 | grow                            |          |                                                         |
 |                                 |          | to a run with the larger patch from the start           |
@@ -515,7 +519,7 @@ feature rather than the drivers. ``Advection`` has a flat bottom, so the water d
 interface and the mass-flux boundary condition reduces to the interpolation it replaces; the Dogbone
 lane, with varying bathymetry and ratio 3, is the one that exercises it.
 
-The three ``remake`` lanes run ``Channel_Test_ML_seam`` for 10 steps and restart it from step 5 twice with
+The four ``remake`` lanes run ``Channel_Test_ML_seam`` for 10 steps and restart it from step 5 twice with
 smaller boxes, so the first regrid, at step 6, remakes the refined levels. The final plotfile of the first
 restarted run must equal the continuous run's, which keeps its boxes, and the two restarted runs must
 agree in the final checkpoint too. The patch crosses the periodic boundary. They fail if a regrid drops or
@@ -524,8 +528,10 @@ alters any of the fields the next step starts from: the tracers of the last two 
 level that is itself a parent, its stored barotropic flux and free surface. In ``gap`` the coarse-fine
 ghost cells at the two ends of the patch are periodic images of each other but hold different values, so
 it fails if a regrid keeps old ghost cells through the periodic edge, which makes the answer depend on the
-box layout. These lanes do not cover a patch that spans the whole periodic width, whose answer still
-depends on the box layout by about 1e-8 m/s.
+box layout. In ``grow`` level 2 gains cells at the wall in all three runs, interpolated from level 1's
+previous-step tracers beyond the wall, so it fails if remaking level 1 drops those ghost cells. These
+lanes do not cover a patch that spans the whole periodic width, whose answer still depends on the box
+layout by about 1e-8 m/s.
 
 The four ``regrid`` lanes cover what those cannot: cells a level gains, and levels that are removed and
 made again. ``grow`` compares salinity only, to 1.2e-4, because the new cells' previous-step salinity is
