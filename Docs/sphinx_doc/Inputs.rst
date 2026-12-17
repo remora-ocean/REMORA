@@ -1160,7 +1160,15 @@ which is :math:`\frac{g}{\rho_0}\int\rho z\,dV` without the constant :math:`-500
 negative and only its changes have meaning. It is often much larger than its changes: raise
 **remora.sum_precision** (default 6 digits) to resolve them. With the nonlinear equation of state
 :math:`\rho` depends on depth, so the sum of the two energies is not an exact invariant even of the
-continuous equations. The same totals go to **remora.data_log**, if set, with potential energy in the last
+continuous equations.
+
+With mesh refinement, both energies also depend on the resolution. Each cell holds one free-surface
+height, so a sloping surface has more :math:`\zeta^2`, and more potential energy, on finer cells. The
+total therefore changes when a refined patch is created or moves, or when a wave enters or leaves one,
+even if no energy is gained or lost. To check energy conservation, use a single level or refine the
+whole domain.
+
+The same totals go to **remora.data_log**, if set, with potential energy in the last
 column, ``poteng``.
 
 Included terms
