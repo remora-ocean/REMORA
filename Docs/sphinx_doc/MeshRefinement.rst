@@ -42,8 +42,12 @@ When regridding changes a level's grids, the cells the old grids covered keep th
 next time step starts from, including the previous step's tracers and the ghost cells that
 hold boundary values. Moving a level to other boxes that cover the same cells therefore does
 not change the answer, beyond the rounding differences that a run started on those boxes
-would also show. Newly refined cells are interpolated from the coarser level, at the current
-time and, for the previous step's tracers, at the time of the fine level's previous step.
+would also show. The exception is a level that spans the whole periodic width: its ghost
+cells beyond the periodic edge are refilled from the coarser level, which for ``ubar`` and
+``vbar`` does not reproduce the fine values they wrap to, so the answer can change by about
+1e-8 m/s with the box layout. Newly refined cells are interpolated from the coarser level,
+at the current time and, for the previous step's tracers, at the time of the fine level's
+previous step.
 
 With ``remora.vertical_mixing_type = gls``, regridding retains TKE and GLS history,
 length scale, viscosity and diffusivities in overlapping fine cells. Newly refined

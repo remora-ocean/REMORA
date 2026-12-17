@@ -1035,8 +1035,11 @@ add_test_restart(Channel_Test_ML_seam_subcycle_restart "remora_exec" "plt00010" 
 # Remaking a level on other boxes that cover the same cells must not change the answer: every
 # field that outlives a step goes to the new boxes as it was. Restarted from step 5 with smaller
 # boxes, the refined levels are remade at the first regrid, and the two restarted runs and the
-# continuous run, which remakes nothing, must agree bitwise.
-foreach(name Channel_Test_ML_remake_lockstep Channel_Test_3L_remake_subcycle)
+# continuous run, which keeps its boxes, must agree bitwise. In Channel_Test_ML_remake_gap the
+# patch stops one coarse cell short of its own periodic image, where a coarse-fine ghost cell
+# and the cell it wraps to differ.
+foreach(name Channel_Test_ML_remake_lockstep Channel_Test_3L_remake_subcycle
+             Channel_Test_ML_remake_gap)
     set(finest 1)
     if(name MATCHES "3L")
         set(finest 2)

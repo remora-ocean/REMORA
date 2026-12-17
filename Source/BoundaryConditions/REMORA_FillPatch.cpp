@@ -580,10 +580,17 @@ REMORA::FillPatch (int lev, Real time, MultiFab& mf_to_fill, Vector<MultiFab*> c
  *
  * The valid cells of the old grids go to every copy of them on the new grids, ghost cells
  * included, together with the ghost cells straight beyond the domain edge. With ghosts, the
- * old ghost cells that the new grids do not cover are kept as well.
+ * old ghost cells that the new grids do not cover are kept as well, but only at the same
+ * index: a coarse-fine ghost cell need not equal the cell it wraps to across a periodic edge
+ * (ubar and vbar differ there by up to 3e-4), so taking either copy would make the answer
+ * depend on the box layout.
  *
- * Boxes that share a point must hold the same value there, since the copies take either. With
- * ghosts this includes the ghost cells, which is not true of the 3D velocities.
+ * Old boxes that share a valid point, or a ghost point straight beyond the domain edge, must
+ * hold the same value there, since the copies take either. Where the ghost cells of two boxes
+ * overlap elsewhere they agree, except beyond a wall: there one box's ghost cells of ubar can
+ * differ from the edge ghost cells of the box whose valid columns they lie in. The last copy
+ * writes those points from the box that owns the column, so it does not matter which value the
+ * first copy took.
  *
  * @param[in   ] lev     level being remade
  * @param[inout] dst     field on the new grids, already filled
@@ -613,7 +620,7 @@ REMORA::keep_old_values (int lev, MultiFab& dst, const MultiFab& old, bool ghost
     if (ghosts) {
         // All the old values, then the fill again wherever the new grids are valid
         const MultiFab fill = with_edge_ghosts(dst);
-        dst.ParallelCopy(old, 0, 0, ncomp, ng, ng, per);
+        dst.ParallelCopy(old, 0, 0, ncomp, ng, ng, Periodicity::NonPeriodic());
         dst.ParallelCopy(fill, 0, 0, ncomp, no_ghost, ng, per);
     }
     dst.ParallelCopy(with_edge_ghosts(old), 0, 0, ncomp, no_ghost, ng, per);
