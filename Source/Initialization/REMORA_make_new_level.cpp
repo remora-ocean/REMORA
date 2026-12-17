@@ -178,6 +178,31 @@ REMORA::MakeNewLevelFromCoarse (int lev, Real time, const BoxArray& ba,
 #endif
 
     FillCoarsePatch(lev, time, cons_new[lev], cons_new[lev-1],BCVars::Temp_bc_comp,BdyVars::t);
+    // A level a regrid removed and now makes again has taken steps before (istep > 0), so its
+    // next step reads the previous step's tracers, as RemakeLevel's new cells do. They come from
+    // the coarser level at the time of this level's previous step, one step of this level ago,
+    // and are interpolated in time when it subcycles. A coarser level made in the same regrid
+    // has already had its t_old set here. Ghost cells beyond a non-periodic domain edge keep
+    // the current tracers. A level made for the first time does not read the previous ones.
+    if (istep[lev] > 0) {
+        const Real w_old = one / Real(nsubsteps[lev]);
+        t_old[lev] = time - w_old * (t_new[lev-1] - t_old[lev-1]);
+        MultiFab::Copy(*cons_old[lev], *cons_new[lev], 0, 0, ncons, cons_old[lev]->nGrowVect());
+        MultiFab crse_prev;
+        MultiFab* crse = cons_old[lev-1];
+        if (nsubsteps[lev] > 1) {
+            crse_prev.define(crse->boxArray(), crse->DistributionMap(), ncons, crse->nGrowVect());
+            MultiFab::LinComb(crse_prev, w_old, *cons_old[lev-1], 0, one - w_old,
+                              *cons_new[lev-1], 0, 0, ncons, crse_prev.nGrowVect());
+            crse = &crse_prev;
+        }
+        MultiFab crse_scratch;
+        const MultiFab& src = coarse_for_interp(lev-1, *crse, crse_scratch);
+        amrex::InterpFromCoarseLevel(*cons_old[lev], cons_old[lev]->nGrowVect(), IntVect(0),
+            src, 0, 0, ncons, geom[lev-1], geom[lev], refRatio(lev-1),
+            &cell_cons_interp, domain_bcs_type, BCVars::cons_bc);
+    }
+
     FillCoarsePatch(lev, time, xvel_new[lev], xvel_new[lev-1], xvel_bc(), BdyVars::u);
     FillCoarsePatch(lev, time, yvel_new[lev], yvel_new[lev-1], yvel_bc(), BdyVars::v);
     FillCoarsePatch(lev, time, zvel_new[lev], zvel_new[lev-1], zvel_bc(), BdyVars::null);

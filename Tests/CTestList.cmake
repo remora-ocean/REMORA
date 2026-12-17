@@ -1071,6 +1071,13 @@ add_test_r_selfcompare(Channel_Test_ML_regrid_move "remora_exec" "plt00008"
 compose_test_input(Channel_Test_3L_regrid_return Channel_Test_ML_seam)
 add_test_r_selfcompare(Channel_Test_3L_regrid_return "remora_exec" "plt00008" ""
                        "remora.seam.start_time=700 remora.seam.end_time=1500 remora.inner.start_time=700 remora.inner.end_time=1500")
+# Levels made again by a regrid have taken steps before, so their next step reads the previous
+# step's tracers. The same case against levels made there for the first time, which start with
+# a simpler step: they differ by up to 6.5e-4 in temperature, and by 0.44 in salinity if the
+# returning levels start from zero previous-step tracers.
+compose_test_input(Channel_Test_3L_regrid_return_new Channel_Test_ML_seam Channel_Test_3L_regrid_return)
+add_test_r_selfcompare(Channel_Test_3L_regrid_return_new "remora_exec" "plt00008" ""
+                       "remora.seam.start_time=1e6 remora.inner.start_time=1e6" 2e-3)
 # A restart whose first regrid enlarges a subcycled level must continue the run bitwise. The
 # new cells are interpolated in time between level 0's last two steps, at times the checkpoint
 # does not store.

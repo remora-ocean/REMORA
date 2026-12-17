@@ -507,6 +507,10 @@ Unless noted otherwise, level 1 runs at half the level-0 step (``fixed_dt = 100`
 | return                          |          |                                                         |
 |                                 |          | boxes, keep nothing from before, with one-way coupling  |
 +---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_3L_regrid\_        | 20 60 10 | levels made again stay close to levels made there for   |
+| return_new                      |          |                                                         |
+|                                 |          | the first time, to 2e-3                                 |
++---------------------------------+----------+---------------------------------------------------------+
 | Channel_Test_ML_regrid\_        | 20 60 10 | a restart whose first regrid enlarges a subcycled level |
 | grow_restart                    |          |                                                         |
 |                                 |          | continues the run bitwise                               |
@@ -533,13 +537,17 @@ previous-step tracers beyond the wall, so it fails if remaking level 1 drops tho
 lanes do not cover a patch that spans the whole periodic width, whose answer still depends on the box
 layout by about 1e-8 m/s.
 
-The four ``regrid`` lanes cover what those cannot: cells a level gains, and levels that are removed and
+The five ``regrid`` lanes cover what those cannot: cells a level gains, and levels that are removed and
 made again. ``grow`` compares salinity only, to 1.2e-4, because the new cells' previous-step salinity is
 what it checks. ``move`` compares salinity to 1e-9. One of its runs starts with the patch next to the new one
 and the other with the patch far away, so it fails if ghost cells of the old patch overwrite the fill of the
 new cells. In ``return`` the two runs have levels 1 and 2 at different times before the regrid that makes them
 again, so it fails if the parent's stored flux or free surface from that time is used. Its levels are present
 earlier in both runs because a level counts its own steps, and its first step uses a different time scheme.
+``return_new`` runs the same case against one in which levels 1 and 2 are made at that regrid for the first
+time. A level made again keeps counting its steps, so its first step reads the previous step's tracers,
+interpolated from the coarser level in time, and the first-time level's does not; the two differ by up to
+6.5e-4 in temperature, and by 0.44 in salinity if the returning levels start from zero previous-step tracers.
 
 The three ``cf_metrics`` lanes check an identity the conservative coarse-fine flux depends on: unless the
 fine edges sum to the coarse edge, the mass flux imposed at the interface cannot be conservative. The
