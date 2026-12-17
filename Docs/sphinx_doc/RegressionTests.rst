@@ -487,6 +487,22 @@ Unless noted otherwise, level 1 runs at half the level-0 step (``fixed_dt = 100`
 | subcycle                        |          |                                                         |
 |                                 |          | level 2 interpolates level 1's history in time          |
 +---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_3L_regrid\_        | 20 60 10 | a level-2 patch that grows partway through stays close  |
+| grow                            |          |                                                         |
+|                                 |          | to a run with the larger patch from the start           |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_ML_regrid\_        | 20 60 10 | a patch that moves onto new cells does not depend on    |
+| move                            |          |                                                         |
+|                                 |          | where it was, with one-way coupling                     |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_3L_regrid\_        | 20 60 10 | levels 1 and 2, removed and made again on the same      |
+| return                          |          |                                                         |
+|                                 |          | boxes, keep nothing from before, with one-way coupling  |
++---------------------------------+----------+---------------------------------------------------------+
+| Channel_Test_ML_regrid\_        | 20 60 10 | a restart whose first regrid enlarges a subcycled level |
+| grow_restart                    |          |                                                         |
+|                                 |          | continues the run bitwise                               |
++---------------------------------+----------+---------------------------------------------------------+
 
 ``Advection_ML_subcycle_identity`` is the load-bearing one: it separates a broken driver from the answer
 changes subcycling legitimately makes. ``remora.do_reflux`` is off in its subcycled run, because
@@ -502,6 +518,14 @@ agree in the final checkpoint too. The patch crosses the periodic boundary. They
 alters any of the fields the next step starts from: the tracers of the last two steps, the velocities,
 ``ubar`` and ``vbar``, the right-hand sides, the averaged free surface with its ghost cells, and, for a
 level that is itself a parent, its stored barotropic flux and free surface.
+
+The four ``regrid`` lanes cover what those two cannot: cells a level gains, and levels that are removed and
+made again. ``grow`` compares salinity only, to 1.2e-4, because the new cells' previous-step salinity is
+what it checks. ``move`` compares salinity to 1e-9. One of its runs starts with the patch next to the new one
+and the other with the patch far away, so it fails if ghost cells of the old patch overwrite the fill of the
+new cells. In ``return`` the two runs have levels 1 and 2 at different times before the regrid that makes them
+again, so it fails if the parent's stored flux or free surface from that time is used. Its levels are present
+earlier in both runs because a level counts its own steps, and its first step uses a different time scheme.
 
 The three ``cf_metrics`` lanes check an identity the conservative coarse-fine flux depends on: unless the
 fine edges sum to the coarse edge, the mass flux imposed at the interface cannot be conservative. The
