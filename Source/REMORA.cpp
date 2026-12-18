@@ -473,7 +473,10 @@ REMORA::reflux_to (int lev)
 
     BL_PROFILE("REMORA::reflux_to()");
 
-    // The register holds the correction in Hz*t units, the form the tracer is advanced in.
+    // The register holds the correction as tracer per layer, the fine fluxes summed over the
+    // substeps less the coarse flux, each times its step (rhs_t_3d). Dividing by the coarse
+    // cell's own area, as its update did, puts it in Hz*t units, the form the tracer is
+    // advanced in. Any other area would give the cell more or less than the fine level lost.
     // Reflux into a scratch fab and divide that down, rather than scaling the level into
     // those units and back: that round trip is inexact for about a tenth of cells, which
     // perturbs cells the correction never reached and leaves the clamp below unable to tell
@@ -494,6 +497,8 @@ REMORA::reflux_to (int lev)
         Array4<Real const> const& dc = dcons.const_array(mfi);
         Array4<Real const> const& hz = vec_Hz[lev]->const_array(mfi);
         Array4<Real const> const& mskr = vec_mskr[lev]->const_array(mfi);
+        Array4<Real const> const& pm = vec_pm[lev]->const_array(mfi);
+        Array4<Real const> const& pn = vec_pn[lev]->const_array(mfi);
 
         const Box& bx = mfi.tilebox();
 
@@ -513,7 +518,7 @@ REMORA::reflux_to (int lev)
             // land or dry: leave it rather than divide by zero.
             if (mskr(i,j,0) == zero || dsum == zero || D <= zero) { return; }
 
-            const Real dcol = dsum / D;
+            const Real dcol = dsum * pm(i,j,0) * pn(i,j,0) / D;
             for (int k = 0; k <= N; ++k) {
                 c(i,j,k,n) += dcol;
 
