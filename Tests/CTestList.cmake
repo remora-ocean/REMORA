@@ -1733,3 +1733,23 @@ compose_test_input(GLS_MY25_layout Seamount GLS_Seamount_layout)
 add_test_layout(GLS_MY25_layout GLS_MY25_layout remora_gls_correction
   "plt00003" "chk00003" "remora.gls_P=0 remora.gls_M=1 remora.gls_N=1 remora.omp_tile_size=8 8 1024000"
   "remora.gls_P=0 remora.gls_M=1 remora.gls_N=1 remora.omp_tile_size=1024000 1024000 1024000")
+
+# remora.gls_max_dt on BoundaryLayer (GLS, 50 s steps). A limit equal to the step gives one
+# sub-step, which must reproduce the default; a limit of 10 s gives five, which must change
+# the answer. tke and gls are in the plotfile so the comparison sees them directly.
+compose_test_input(BoundaryLayer_gls_max_dt_one_substep BoundaryLayer)
+add_test_r_selfcompare(BoundaryLayer_gls_max_dt_one_substep "remora_exec" "plt00010"
+    "remora.gls_max_dt=0 remora.plot_vars_3d=salt temp x_velocity y_velocity tke gls"
+    "remora.gls_max_dt=50 remora.plot_vars_3d=salt temp x_velocity y_velocity tke gls")
+compose_test_input(BoundaryLayer_gls_max_dt_engaged BoundaryLayer)
+add_test_r_selfdiffer(BoundaryLayer_gls_max_dt_engaged "remora_exec" "plt00010"
+    "remora.gls_max_dt=0 remora.plot_vars_3d=salt temp x_velocity y_velocity tke gls"
+    "remora.gls_max_dt=10 remora.plot_vars_3d=salt temp x_velocity y_velocity tke gls")
+# Upwelling_GLS stretched to 100 levels at 600 s steps (see the input), where without sub-steps
+# GLS overshoots and the along-channel flow runs 0.15 m/s faster than at 150 s steps. With 60 s
+# sub-steps the flow must stay within 0.05 m/s of the 150 s run's extremes, and tke below
+# 0.05 m2/s2. Without sub-steps x_velocity's minimum is -0.445; with sub-steps that skip
+# weighting tke and gls by the layer thickness after the first, tke reaches 0.87.
+compose_test_input(Upwelling_GLS_stretched_gls_max_dt Upwelling_GLS)
+add_test_extrema(Upwelling_GLS_stretched_gls_max_dt "remora_exec" "plt00144" 0.05
+    x_velocity -0.293 0.0151  tke 0 0)

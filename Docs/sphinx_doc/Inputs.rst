@@ -1794,6 +1794,13 @@ These corrections change GLS solutions, including restarts from older checkpoint
 old GLS plotfile benchmarks must be regenerated. The centered fourth-order GLS
 predictor is no longer used. Tracer and momentum advection choices are separate.
 
+With **remora.gls_max_dt**, GLS takes the production, dissipation and vertical diffusion of tke
+and gls, and the mixing coefficients made from them, in equal sub-steps of the model step no
+longer than ``gls_max_dt``, all with the step's shear and stratification. Advection of tke and gls
+stays one step. At long steps, one step of these terms can be much longer than the turbulence
+time scale ``tke/eps`` in thin layers, and GLS then swings between too much mixing and a
+collapse to the background values. This option has no counterpart in ROMS.
+
 +----------------------------------+--------------------------------------+-------------------+----------------+
 | Parameter                        | Definition                           | Acceptable        | Default        |
 |                                  |                                      | Values            |                |
@@ -1845,6 +1852,16 @@ predictor is no longer used. Tracer and momentum advection choices are separate.
 |                                  | stable stratification. Set to 0 to   |                   |                |
 |                                  |                                      |                   |                |
 |                                  | leave the length scale uncapped.     |                   |                |
++----------------------------------+--------------------------------------+-------------------+----------------+
+| **remora.gls_max_dt**            | Longest sub-step [s] for GLS's       | Non-negative real | 0              |
+|                                  |                                      |                   |                |
+|                                  | production, dissipation and vertical | number            |                |
+|                                  |                                      |                   |                |
+|                                  | diffusion of tke and gls. A longer   |                   |                |
+|                                  |                                      |                   |                |
+|                                  | step takes equal sub-steps no longer |                   |                |
+|                                  |                                      |                   |                |
+|                                  | than this. 0: one step.              |                   |                |
 +----------------------------------+--------------------------------------+-------------------+----------------+
 | **remora.Akk_bak**               | Initial/minimum value of Akk         | Real number       | 5.0e-6         |
 |                                  |                                      |                   |                |

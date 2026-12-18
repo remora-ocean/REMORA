@@ -1173,6 +1173,43 @@ Plotfile variable tests
 
 The half values are in the top and bottom cells, whose surface and bottom w-levels start at zero.
 
+.. _sec:ci-gls-max-dt-tests:
+
+GLS sub-step tests
+------------------
+
+These cover **remora.gls_max_dt**. None needs a reference file. The first two run the
+``BoundaryLayer`` case, which uses GLS with 50 s steps, for 10 steps twice; ``tke`` and ``gls`` are
+added to the plotfile, so the comparison sees them directly. The third runs ``Upwelling_GLS``
+stretched to 100 levels at 600 s steps for one day.
+
++---------------------------------+----------+---------------------------------------------------------+
+| Test                            | nx ny nz | What it asserts                                         |
++=================================+==========+=========================================================+
+| BoundaryLayer_gls_max_dt\_      | 39 4 30  | a limit equal to the step (50 s) gives one sub-step and |
+| one_substep                     |          |                                                         |
+|                                 |          | the same answer as the default                          |
++---------------------------------+----------+---------------------------------------------------------+
+| BoundaryLayer_gls_max_dt\_      | 39 4 30  | a limit of 10 s gives five sub-steps and changes the    |
+| engaged                         |          |                                                         |
+|                                 |          | answer                                                  |
++---------------------------------+----------+---------------------------------------------------------+
+| Upwelling_GLS_stretched\_       | 8 80 100 | with 60 s sub-steps, the along-channel velocity's       |
+| gls_max_dt                      |          |                                                         |
+|                                 |          | extremes are within 0.05 m/s of a 150 s run's, and tke  |
+|                                 |          |                                                         |
+|                                 |          | stays below 0.05 m\ :sup:`2`/s\ :sup:`2`                |
++---------------------------------+----------+---------------------------------------------------------+
+
+The third test is the stretched case (``theta_s = theta_b = 6``, ``tcline`` 25 m) where GLS
+misbehaves at long steps. The channel is uniform along x, so 8 cells in x give the same answer as
+the base case's 41. After one day at 600 s steps without sub-steps, tke peaks at 0.017
+m\ :sup:`2`/s\ :sup:`2` and the strongest along-channel flow is -0.445 m/s. A run at 150 s steps
+gives 6.1e-4 m\ :sup:`2`/s\ :sup:`2` and -0.293 m/s, and the test's run, with 60 s sub-steps,
+2.1e-3 m\ :sup:`2`/s\ :sup:`2` and -0.287 m/s. The test fails without sub-steps, and also when the
+sub-steps after the first skip weighting tke and gls by the layer thickness: tke then reaches
+0.87 m\ :sup:`2`/s\ :sup:`2` and the flow only -0.088 m/s.
+
 Nightly Regression Tests on CPU
 -------------------------------
 And the following are currently tested nighly on CPU.

@@ -337,6 +337,10 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
     Real gls_fac5 = std::pow(Real(0.56),Real(0.5)*solverChoice.gls_n)*std::pow(solverChoice.gls_cmu0,solverChoice.gls_p);
     Real gls_fac6 = Real(8.0)/std::pow(solverChoice.gls_cmu0,Real(6.0));
     const bool l_cap = solverChoice.gls_length_cap;
+    const int nsub = (solverChoice.gls_max_dt > Real(0.0))
+                   ? std::max(1, static_cast<int>(std::ceil(dt_lev / solverChoice.gls_max_dt - Real(1.0e-9))))
+                   : 1;
+    const Real dt_sub = dt_lev / nsub;
 
     Real gls_exp1 = one/solverChoice.gls_n;
     Real tke_exp1 = solverChoice.gls_m/solverChoice.gls_n;
@@ -633,10 +637,37 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
             gls(i,j,k,nnew) = std::max(gls_new, thickness * gls_Pmin);
         });
 
+        // remora.gls_max_dt: production, dissipation and vertical diffusion of tke and gls, and
+        // the mixing coefficients made from them, in nsub equal sub-steps of dt_sub, with this
+        // step's shear and stratification (advection above stays one step). At long steps one
+        // step of them can be far longer than the turbulence time scale k/eps, and GLS swings
+        // between runaway mixing and a collapse to background. tke_o and gls_o are where each
+        // sub-step starts: the old time level, then the last sub-step's result. With one
+        // sub-step nothing changes.
+        FArrayBox fab_old(bx, 2, amrex::The_Async_Arena());
+        auto const& tke_o = fab_old.array(0);
+        auto const& gls_o = fab_old.array(1);
+        for (int isub = 0; isub < nsub; ++isub) {
+        const int nold = (isub == 0) ? nstp : nnew;
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            tke_o(i,j,k) = tke(i,j,k,nold);
+            gls_o(i,j,k) = gls(i,j,k,nold);
+        });
+        // The solve below takes tke and gls times the w-point layer thickness, as the advection
+        // above leaves them, and returns them plain: weight a later sub-step's start again.
+        if (isub > 0) {
+            ParallelFor(grow(bx,2,-1), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+            {
+                const Real cff_Hz = Real(0.5) * (Hz(i,j,k) + Hz(i,j,k-1));
+                tke(i,j,k,nnew) *= cff_Hz;
+                gls(i,j,k,nnew) *= cff_Hz;
+            });
+        }
         // Compute vertical mixing, turbulent production and turbulent
         // dissipation.
         //
-        Real cff = -Real(0.5) * dt_lev;
+        Real cff = -Real(0.5) * dt_sub;
         ParallelFor(convert(bx,IntVect(0,0,0)), [=] AMREX_GPU_DEVICE (int i, int j, int k)
         {
             if (k==0 or k==N) {
@@ -667,14 +698,14 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
             Pprod = (Pprod < zero) ? Pprod + gls_c3*strat2*(Akt(i,j,k,Temp_comp)-Akt_bak[Temp_comp]) : Pprod;
             // Time-step shear and buoyancy production terms.
             Real cff_Hz = Real(0.5) * (Hz(i,j,k) + Hz(i,j,k-1));
-            tke(i,j,k,nnew) = tke(i,j,k,nnew)+dt_lev * cff_Hz * Kprod;
-            gls(i,j,k,nnew) = gls(i,j,k,nnew)+dt_lev
-                                *cff_Hz*Pprod*gls(i,j,k,nstp) / std::max(tke(i,j,k,nstp),gls_Kmin);
+            tke(i,j,k,nnew) = tke(i,j,k,nnew)+dt_sub * cff_Hz * Kprod;
+            gls(i,j,k,nnew) = gls(i,j,k,nnew)+dt_sub
+                                *cff_Hz*Pprod*gls_o(i,j,k) / std::max(tke_o(i,j,k),gls_Kmin);
 
-            Real gls_exp_exp1 = gls_pow(gls(i,j,k,nstp),gls_exp1);
+            Real gls_exp_exp1 = gls_pow(gls_o(i,j,k),gls_exp1);
             Real gls_exp_mexp1 = one / (gls_exp_exp1);
-            Real tke_exp_mexp1 = gls_pow(tke(i,j,k,nstp),-tke_exp1);
-            Real tke_exp_exp2 = gls_pow(tke(i,j,k,nstp),tke_exp2);
+            Real tke_exp_mexp1 = gls_pow(tke_o(i,j,k),-tke_exp1);
+            Real tke_exp_exp2 = gls_pow(tke_o(i,j,k),tke_exp2);
 
             // Compute dissipation of turbulent energy (m3/s3).
             Real wall_fac = one;
@@ -688,19 +719,19 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
                          tke_exp_mexp1*
                          (one/ (z_w(i,j,N+1)-z_w(i,j,k))),2);
             }
-            BCK(i,j,k)=cff_Hz*(one+dt_lev*
+            BCK(i,j,k)=cff_Hz*(one+dt_sub*
                           gls_exp_mexp1*cmu_fac2*
                           tke_exp_exp2+
-                          dt_lev*(one-cff1)*strat2*
+                          dt_sub*(one-cff1)*strat2*
                           (Akt(i,j,k,Temp_comp)-Akt_bak[Temp_comp])/
-                          tke(i,j,k,nstp))-
+                          tke_o(i,j,k))-
                           FCK(i,j,k)-FCK(i,j,k-1);
-            BCP(i,j,k)=cff_Hz*(one+dt_lev*gls_c2*wall_fac*
+            BCP(i,j,k)=cff_Hz*(one+dt_sub*gls_c2*wall_fac*
                           gls_exp_mexp1*cmu_fac2*
                           tke_exp_exp2+
-                          dt_lev*(one-cff2)*gls_c3*strat2*
+                          dt_sub*(one-cff2)*gls_c3*strat2*
                           (Akt(i,j,k,Temp_comp)-Akt_bak[Temp_comp])/
-                          tke(i,j,k,nstp))-
+                          tke_o(i,j,k))-
                           FCP(i,j,k)-FCP(i,j,k-1);
         });
 
@@ -756,12 +787,12 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
 
             // Solve tri-diagonal system for generic statistical field.
             Real cff_tke = Real(0.5) * (tke(i,j,N+1,nnew) + tke(i,j,N,nnew));
-            Real gls_fluxt = dt_lev*gls_fac3*gls_pow(cff_tke,gls_m)*
+            Real gls_fluxt = dt_sub*gls_fac3*gls_pow(cff_tke,gls_m)*
                              pow_Lsft*
                              gls_pow(Zos_eff+Real(0.5)*Hz(i,j,N),gls_n-one)*
                              Real(0.5)*(Akp(i,j,N+1)+Akp(i,j,N));
             cff_tke=Real(0.5)*(tke(i,j,0,nnew)+tke(i,j,1,nnew));
-            Real gls_fluxb = dt_lev*gls_fac2*gls_pow(cff_tke,gls_m)*
+            Real gls_fluxb = dt_sub*gls_fac2*gls_pow(cff_tke,gls_m)*
                               gls_pow(Real(0.5)*Hz(i,j,0)+Zob_min,gls_n-one)*
                               Real(0.5)*(Akp(i,j,0)+Akp(i,j,1));
             Real cff_BCP = one / BCP(i,j,N);
@@ -862,7 +893,7 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
             //  the new Lscale and just averaging tke.
 
             Real ql=sqrt2*Real(0.5)*(Ls_lmt*std::sqrt(tke_new)+
-                                  Lscale(i,j,k)*std::sqrt(tke(i,j,k,nstp)));
+                                  Lscale(i,j,k)*std::sqrt(tke_o(i,j,k)));
             Akv(i,j,k)=Akv_bak+Sm*ql;
             for (int n=0; n<NAT; n++) {
                 Akt(i,j,k,n)=Akt_bak[n]+Sh*ql;
@@ -911,6 +942,7 @@ REMORA::gls_corrector (int lev, MultiFab* mf_gls, MultiFab* mf_tke,
                 Akt(i,j,0,n) = Akt_bak[n];
             }
         });
+        } // isub
     }
 
     if (lev == 0) {
