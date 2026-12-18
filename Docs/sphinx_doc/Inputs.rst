@@ -1765,6 +1765,18 @@ List of drag-related parameters
 |                                   |                                          |                   |                |
 |                                   | coefficient of momentum                  | number            |                |
 +-----------------------------------+------------------------------------------+-------------------+----------------+
+| **remora.implicit_bdrag**         | Take the bottom drag implicitly in the   | true / false      | false          |
+|                                   |                                          |                   |                |
+|                                   | 3D velocity's vertical viscosity solve   |                   |                |
++-----------------------------------+------------------------------------------+-------------------+----------------+
+
+With **remora.implicit_bdrag**, the bottom drag acts on the new bottom velocity in the 3D
+velocity's vertical viscosity solve, as in ucla-roms's ``IMPLICIT_BOTTOM_DRAG``, instead of as an
+explicit stress. The drag rate, ``bstr/u`` (``Cd |u|`` for quadratic drag), comes from the old step.
+So one step of drag can slow the bottom layer to rest but never reverse it, which explicit drag
+does when ``dt Cd |u| / Hz`` exceeds 2 in a thin bottom layer. The depth-averaged (2D) step and GLS
+still use the explicit stress. The 2D step holds that stress for the whole 3D step, so the depth
+mean still needs ``dt Cd |u| / H`` below 2, with ``H`` the water depth.
 
 
 .. _list-of-parameters-gls:

@@ -160,6 +160,17 @@ close TKE comparison can miss differences in the evolving turbulence. Agreement
 of the isolated closure equations does not establish agreement of the complete
 models.
 
+Implicit bottom drag checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Run ``ctest -R implicit_bdrag --output-on-failure`` for the three checks of
+**remora.implicit_bdrag** (see :ref:`sec:ci-implicit-bdrag-tests`).
+``DogboneAnalytic_implicit_bdrag_no_drag`` requires the option to give the explicit answer when
+there is no drag, and ``DogboneAnalytic_implicit_bdrag_engaged`` requires it to change the answer
+when there is. ``DoublyPeriodic_implicit_bdrag_long_step`` requires a wind-driven column to reach,
+at a step where explicit drag grows without bound, the steady state that explicit drag reaches at
+a quarter of that step.
+
 Adding Tests
 ~~~~~~~~~~~~
 
