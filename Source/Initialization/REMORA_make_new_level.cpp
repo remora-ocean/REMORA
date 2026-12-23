@@ -32,6 +32,34 @@ void check_full_columns (int lev, const BoxArray& ba, const Geometry& geom)
 }
 
 /**
+ * Under two-way coupling a refined level's boxes have to be whole numbers of parent cells. The
+ * average down fills each parent cell from a single box, and would take the rest of a parent
+ * cell cut by a box edge from ghost cells that may be unset or absent. The flux register's
+ * FineAdd cannot take such a box on a GPU either. The default amr.no_box_split_dir keeps AMReX
+ * from making one; a run with it set to -1, or a restart from the checkpoint of one, can still
+ * have them.
+ *
+ * @param[in   ] lev    level the boxes are for
+ * @param[in   ] ba     BoxArray for the level
+ * @param[in   ] ratio  refinement ratio between lev-1 and lev
+ */
+void check_whole_parent_cells (int lev, const BoxArray& ba, const IntVect& ratio)
+{
+    for (int i = 0; i < ba.size(); ++i) {
+        if (!ba[i].coarsenable(ratio)) {
+            amrex::Abort("Level " + std::to_string(lev) + " has a box of "
+                         + std::to_string(ba[i].length(0)) + " x " + std::to_string(ba[i].length(1))
+                         + " cells that covers only part of some parent cells. With two-way coupling"
+                         " boxes must be whole numbers of parent cells: leave amr.no_box_split_dir at"
+                         " its default of 2, or set amr.max_grid_size (or amr.max_grid_size_x/y) for"
+                         " this level to a multiple of its refinement ratio, "
+                         + std::to_string(ratio[0]) + " in x and " + std::to_string(ratio[1])
+                         + " in y. A restart keeps the checkpoint's boxes.");
+        }
+    }
+}
+
+/**
  * CPU builds tile in 16x16 columns by default (main.cpp), and the threads of a rank share
  * the tiles of its boxes. When tiling is turned off (remora.omp_tile_size at least the box
  * size), the threads share whole boxes instead, so a rank with fewer boxes than threads
@@ -100,6 +128,9 @@ REMORA::MakeNewLevelFromCoarse (int lev, Real time, const BoxArray& ba,
     amrex::Print() << "Making level " << lev << " from coarse" << std::endl;
     amrex::Print() << "GRIDS AT LEVEL " << lev << " ARE " << ba << std::endl;
     check_full_columns(lev, ba, geom[lev]);
+    if (lev > 0 && solverChoice.coupling_type == CouplingType::two_way) {
+        check_whole_parent_cells(lev, ba, ref_ratio[lev-1]);
+    }
     if (lev >= idle_threads_warned.size()) { idle_threads_warned.resize(lev+1, 0); }
     print_load_balance(lev, dm);
     warn_if_fewer_boxes_than_threads(lev, ba, dm, idle_threads_warned[lev]);
@@ -301,6 +332,9 @@ REMORA::RemakeLevel (int lev, Real time, const BoxArray& ba, const DistributionM
     amrex::Print() << "Remaking level " << lev << std::endl;
     amrex::Print() << "GRIDS AT LEVEL " << lev << " ARE " << ba << std::endl;
     check_full_columns(lev, ba, geom[lev]);
+    if (lev > 0 && solverChoice.coupling_type == CouplingType::two_way) {
+        check_whole_parent_cells(lev, ba, ref_ratio[lev-1]);
+    }
     if (lev >= idle_threads_warned.size()) { idle_threads_warned.resize(lev+1, 0); }
     print_load_balance(lev, dm);
     warn_if_fewer_boxes_than_threads(lev, ba, dm, idle_threads_warned[lev]);
@@ -587,6 +621,9 @@ void REMORA::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& ba_in,
     amrex::Print() << "Making level " << lev << " from scratch" << std::endl;
     amrex::Print() << "GRIDS AT LEVEL " << lev << " ARE " << ba << std::endl;
     check_full_columns(lev, ba, geom[lev]);
+    if (lev > 0 && solverChoice.coupling_type == CouplingType::two_way) {
+        check_whole_parent_cells(lev, ba, ref_ratio[lev-1]);
+    }
     if (lev >= idle_threads_warned.size()) { idle_threads_warned.resize(lev+1, 0); }
     print_load_balance(lev, dm);
     warn_if_fewer_boxes_than_threads(lev, ba, dm, idle_threads_warned[lev]);
