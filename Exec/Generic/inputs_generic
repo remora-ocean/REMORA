@@ -182,6 +182,10 @@ remora.cf_2d_fill_cache = <UNKNOWN_DEFAULT>
 # type=int; method=queryAdd
 remora.cf_avgdown_bar = <UNKNOWN_DEFAULT>
 
+# source: Source/REMORA.cpp
+# type=int; method=queryAdd
+remora.cf_avgdown_bar_transport = <UNKNOWN_DEFAULT>
+
 # Mirror ROMS's fine2coarse, which returns every covered cell but not the perimeter's normal-velocity faces. 0 includes the perimeter faces in the average.
 # type=int; method=queryAdd
 remora.cf_avgdown_perimeter = <UNKNOWN_DEFAULT>
